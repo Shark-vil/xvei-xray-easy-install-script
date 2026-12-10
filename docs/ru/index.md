@@ -29,7 +29,7 @@ XVEI устанавливает [Xray](https://github.com/XTLS/Xray-core) на L
 Ubuntu 20.04+, Debian 11+ или CentOS Stream 9, от **root**:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) install
 ```
 
 Если нет `curl`: `apt-get update && apt-get -y install curl` (Ubuntu / Debian)

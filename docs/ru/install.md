@@ -29,22 +29,22 @@
 **Установка с мастером** для скрипта и выбранных сервисов:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) install
 ```
 
 **Только скрипт** — кладёт скрипт в `/usr/local/lib/xvei` и создаёт команду
 `xvei`; больше ничего не ставится, пока вы не запустите `xvei install`:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) help
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) help
 ```
 
 **Из git-клона** — команда `xvei` будет указывать на клон, обновление через
 `git pull`:
 
 ```bash
-git clone https://github.com/Shark-vil/xray_easy_install_script.git
-cd xray_easy_install_script
+git clone https://github.com/Shark-vil/xvei-xray-easy-install-script.git
+cd xvei-xray-easy-install-script
 bash xvei.sh install
 ```
 

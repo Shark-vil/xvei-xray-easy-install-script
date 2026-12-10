@@ -15,7 +15,7 @@
 Выполните на VPS от root:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) install
 ```
 
 Если нет `curl`, установите его по [инструкции](install.md#способы-установки).

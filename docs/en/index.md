@@ -31,7 +31,7 @@ a backup is made first.
 Ubuntu 20.04+, Debian 11+ or CentOS Stream 9, as **root**:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) install
 ```
 
 If `curl` is missing: `apt-get update && apt-get -y install curl` (Ubuntu /

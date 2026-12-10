@@ -15,7 +15,7 @@ Check the rules on the server and in the hosting panel.
 Run this as root on the VPS:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) install
 ```
 
 If `curl` is missing, see [installation methods](install.md#ways-to-install).

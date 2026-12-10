@@ -29,22 +29,22 @@ curl` (Ubuntu / Debian) or `dnf -y install curl tar` (CentOS).
 **Install with the wizard** to set up the script and selected services:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) install
 ```
 
 **Script only** — puts the script into `/usr/local/lib/xvei` and creates the
 `xvei` command; nothing else is installed until you run `xvei install`:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) help
+bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-install-script/master/xvei.sh) help
 ```
 
 **From a git clone** — the `xvei` command then points to the clone, and you
 update it with `git pull`:
 
 ```bash
-git clone https://github.com/Shark-vil/xray_easy_install_script.git
-cd xray_easy_install_script
+git clone https://github.com/Shark-vil/xvei-xray-easy-install-script.git
+cd xvei-xray-easy-install-script
 bash xvei.sh install
 ```
 

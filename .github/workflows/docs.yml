@@ -1,7 +1,7 @@
 name: Docs
 
 # Builds the MkDocs site from docs/ and publishes it to GitHub Pages:
-# https://shark-vil.github.io/xray_easy_install_script/
+# https://shark-vil.github.io/xvei-xray-easy-install-script/
 
 on:
   push:
