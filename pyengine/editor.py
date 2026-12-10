@@ -31,7 +31,7 @@ def _used_ports(data: dict, cfg: dict) -> set[int]:
     for name in st.SERVICES:
         rec = st.service(data, cfg, name)
         if rec:
-            ports |= {rec[k] for k in ("port", "socks_port", "local_port")
+            ports |= {rec[k] for k in ("port", "socks_port", "local_port", "native_port")
                       if isinstance(rec.get(k), int)}
     return ports
 
@@ -71,7 +71,7 @@ def _is_catch_all(fb: dict) -> bool:
 def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
     """Everything needed to build the new inbound: tag, credentials, ports..."""
     tag = opts.get("tag") or ibmod.default_tag(itype)
-    if tag in xc.tags(cfg):
+    if tag in xc.tags(cfg) or tag in data["owned"]["inbounds"]:
         util.die(f"tag {tag!r} is already used in config.json (pick another with --tag)")
     if itype in st.SERVICES and st.service(data, cfg, itype):
         util.die(f"{itype} is already set up ({data[itype]['tag']}); remove it first")
@@ -117,6 +117,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
     elif itype == "vless-xhttp-tls":
         ib["xhttp_path"] = util.token(12)
         if not xc.terminator(cfg):
+            if naive.get("port") == 443:
+                util.die("port 443/tcp is already used by NaiveProxy")
             if 443 in xc.used_ports(cfg):
                 util.die(f"port 443 is used by {_port_owner(cfg, 443)}, which has no "
                          "fallbacks to carry XHTTP")
@@ -132,6 +134,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         ib.update(port=port, method=method, password=util.rand_password(16))
     elif itype == "hysteria2":
         port = int(opts.get("port") or util.prompt("Hysteria2 UDP port", "443"))
+        if port == (st.service(data, cfg, "turnable") or {}).get("port"):
+            util.die(f"port {port}/udp is already used by Turnable")
         socks_port = 10808
         while socks_port in used:
             socks_port += 1
@@ -180,8 +184,13 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
 def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
     if itype not in st.INBOUND_TYPES:
         util.die(f"unknown inbound type {itype!r}; one of {', '.join(st.INBOUND_TYPES)}")
+    mode = opts.get("mode")
+    if mode and itype not in st.SERVICES:
+        util.die("--mode only applies to Hysteria2, NaiveProxy and Turnable")
+    if itype in st.SERVICES:
+        mode = mode or "xray"
     ib = _new_record(data, cfg, itype, opts)
-    obj = ibmod.build(ib, data)
+    obj = ibmod.build(ib, data) if mode != "native" else None
 
     if itype in ibmod.SOCKETS and not ib.get("standalone"):
         sock = _free_socket(cfg, ibmod.SOCKETS[itype])
@@ -201,21 +210,88 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
             path = "/" + (ib.get("ws_path") or ib.get("xhttp_path"))
             fbs.insert(0, {"path": path, "dest": sock, "xver": 0})
 
-    cfg.setdefault("inbounds", []).append(obj)
+    if obj is not None:
+        if not xc.inbounds(cfg) and not xc.outbounds(cfg):
+            for key, value in xc.skeleton().items():
+                cfg.setdefault(key, value)
+        cfg.setdefault("inbounds", []).append(obj)
     data["owned"]["inbounds"][ib["tag"]] = itype
     if itype == "hysteria2":
         data["hysteria2"] = {k: ib[k] for k in (
             "tag", "port", "socks_port", "password", "up_mbps", "down_mbps")}
     elif itype == "turnable":
         data["turnable"] = {k: ib.get(k) for k in (
-            "tag", "port", "call_id", "local_port", "turnable_uuid", "peers")}
+            "tag", "port", "call_id", "local_port", "turnable_uuid", "peers", "uuid")}
     elif itype == "naive":
         data["naive"] = {k: ib[k] for k in ("tag", "port", "socks_port", "password")}
+    if itype in st.SERVICES:
+        data[itype]["mode"] = mode
+        if itype == "turnable" and mode == "native":
+            _turnable_native_port(data, cfg, data[itype])
     util.ok(f"added inbound {ib['tag']} ({itype})")
     return True
 
 
+def choose_service_mode() -> str:
+    return util.choose("Route traffic", [
+        ("xray", "Through Xray"),
+        ("native", "Standalone, direct from this server"),
+    ], "xray")
+
+
+def _turnable_native_port(data: dict, cfg: dict, rec: dict) -> None:
+    if not rec.get("native_port"):
+        used = _used_ports(data, cfg)
+        port = 10950
+        while port in used:
+            port += 1
+        rec["native_port"] = port
+
+
+def set_inbound_mode(data: dict, cfg: dict, tag: str, mode: str) -> bool:
+    for kind in st.SERVICES:
+        rec = st.service(data, cfg, kind)
+        if rec and rec["tag"] == tag:
+            break
+    else:
+        util.die(f"{tag!r} is not a managed Hysteria2, NaiveProxy or Turnable inbound")
+    if mode == rec.get("mode", "xray"):
+        return False
+    if mode == "native":
+        rules = xc.rule_users(cfg, inbound=tag)
+        if rules:
+            util.die(f"remove Xray rules referencing {tag!r} first: {', '.join(map(str, rules))}")
+        old = xc.find_inbound(cfg, tag)
+        if kind == "turnable":
+            clients = (old.get("settings") or {}).get("clients") or []
+            if not clients or not clients[0].get("id"):
+                util.die(f"cannot find the original Turnable VLESS client for {tag!r}")
+            rec["uuid"] = clients[0]["id"]
+            _turnable_native_port(data, cfg, rec)
+        cfg["inbounds"].remove(old)
+    else:
+        if tag in xc.tags(cfg):
+            util.die(f"tag {tag!r} is already in use in Xray")
+        used = xc.used_ports(cfg)
+        field = "local_port" if kind == "turnable" else "socks_port"
+        if rec[field] in used:
+            util.die(f"backend port {rec[field]} is already in use in Xray")
+        if not xc.outbounds(cfg):
+            for key, value in xc.skeleton().items():
+                cfg.setdefault(key, value)
+        cfg.setdefault("inbounds", []).append(ibmod.build({"type": kind, **rec}, data))
+    rec["mode"] = mode
+    return True
+
+
 def remove_inbound(data: dict, cfg: dict, tag: str) -> bool:
+    for kind in st.SERVICES:
+        rec = st.service(data, cfg, kind)
+        if rec and rec["tag"] == tag and rec.get("mode") == "native":
+            data[kind] = None
+            data["owned"]["inbounds"].pop(tag, None)
+            util.ok(f"removed inbound {tag}")
+            return True
     ib = xc.find_inbound(cfg, tag)
     if ib is None:
         util.die(f"no inbound tagged {tag!r} in config.json")
@@ -506,12 +582,12 @@ def menu_site(data: dict, cfg: dict) -> bool:
 
 
 def _list_inbounds(data: dict, cfg: dict) -> None:
-    ibs = xc.inbounds(cfg)
+    ibs = st.inbound_rows(data, cfg)
     if not ibs:
         _none()
-    for ib in ibs:
-        own = st.owned_type(data, ib.get("tag", ""))
-        _item(ib.get("tag") or "(no tag)", xc.inbound_detail(ib)
+    for tag, detail in ibs:
+        own = st.owned_type(data, tag)
+        _item(tag, detail
               + (f"   {util.SYM['sep']} xvei {own}" if own else ""))
 
 
@@ -524,8 +600,8 @@ _INBOUND_CHOICES = [
     ("trojan-ws", "Trojan WebSocket (fallback on :443, legacy)"),
     ("vmess-ws", "VMess WebSocket (fallback on :443, legacy)"),
     ("shadowsocks", "Shadowsocks"),
-    ("hysteria2", "Hysteria2 (via local SOCKS5 -> Xray)"),
-    ("naive", "NaiveProxy (HTTPS via Xray, requires a domain)"),
+    ("hysteria2", "Hysteria2"),
+    ("naive", "NaiveProxy (HTTPS, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),
 ]
 
@@ -537,6 +613,7 @@ def menu_inbounds(data: dict, cfg: dict) -> bool:
         print()
         act = util.choose("Action", [
             ("add", "Add inbound"),
+            ("mode", "Change service routing mode"),
             ("del", "Remove inbound"),
             ("back", "Back"),
         ], "back")
@@ -544,10 +621,17 @@ def menu_inbounds(data: dict, cfg: dict) -> bool:
             return False
         if act == "add":
             itype = util.choose("Type", _INBOUND_CHOICES + [("back", "Back")], "back")
-            if itype != "back" and add_inbound(data, cfg, itype):
+            mode = choose_service_mode() if itype in st.SERVICES else None
+            if itype != "back" and add_inbound(data, cfg, itype, mode=mode):
+                return True
+        elif act == "mode":
+            opts = [(rec["tag"], rec["tag"]) for kind in st.SERVICES
+                    for rec in [st.service(data, cfg, kind)] if rec]
+            tag = util.choose("Change mode for", opts + [("back", "Back")], "back")
+            if tag != "back" and set_inbound_mode(data, cfg, tag, choose_service_mode()):
                 return True
         elif act == "del":
-            opts = [(x["tag"], x["tag"]) for x in xc.inbounds(cfg) if x.get("tag")]
+            opts = [(tag, tag) for tag, _ in st.inbound_rows(data, cfg) if tag != "(no tag)"]
             if not opts:
                 continue
             tag = util.choose("Remove which", opts + [("back", "Back")], "back")

@@ -11,6 +11,9 @@ apply_all() {
 
     local needs; needs="$(py needs)" || return 1
     [ -n "$needs" ] && log "needs: $needs"
+    if [[ " $needs " == *" xray "* ]] || [ -f "$XRAY_PENDING" ]; then
+        xray_install || return 1
+    fi
     if [[ " $needs " == *" naive "* ]]; then
         naive_install || return 1
     fi
@@ -89,7 +92,7 @@ apply_all() {
 
     # 3. External services run from their own configs
     local service_rc=0
-    if [ -s "$hnew" ]; then hy2_apply "$hnew"; else hy2_apply ""; fi
+    hy2_apply "$hnew" || service_rc=1
     turnable_apply "$tnew" || service_rc=1
     if [ -s "$nnew" ]; then naive_apply "$nnew" || service_rc=1
     else naive_down || service_rc=1; fi

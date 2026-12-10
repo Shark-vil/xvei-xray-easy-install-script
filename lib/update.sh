@@ -5,11 +5,7 @@
 #   xvei      - installed commit (.commit, or HEAD of a git clone) vs branch head
 #   xray      - `xray version` vs the latest XTLS/Xray-core release
 #   hysteria2 - `hysteria version` vs the latest apernet/hysteria release
-#   geo data  - sha256 of geoip.dat / geosite.dat vs the published checksums of
-#               Loyalsoldier/v2ray-rules-dat (the source `update-geo` installs)
-
-GEO_DIRS="/usr/local/share/xray /usr/share/xray"
-GEO_REPO="Loyalsoldier/v2ray-rules-dat"
+#   geo data  - checksums from the selected source (see geo.sh)
 
 _UPD=()  # components with an update available
 
@@ -97,32 +93,12 @@ _check_naive() {
     _upd_cmp naive "${cur#v}" "${latest#v}"
 }
 
-_geo_file() {
-    local d
-    for d in $GEO_DIRS; do
-        [ -f "$d/$1" ] && { echo "$d/$1"; return 0; }
-    done
-    return 1
-}
-
-# _check_geo <file> <latest release tag>
-_check_geo() {
-    local f sum st
-    if ! f="$(_geo_file "$1")"; then _upd_row "$1" "" "" "not installed"; return; fi
-    sum="$(curl -fsSL --max-time 10 \
-        "https://github.com/$GEO_REPO/releases/latest/download/$1.sha256sum" 2>/dev/null \
-        | awk '{print $1}' | grep -E '^[0-9a-f]{64}$')"
-    if [ -z "$sum" ]; then st="unknown"
-    elif [ "$(sha256sum "$f" | awk '{print $1}')" = "$sum" ]; then st="up to date"
-    else st="update available"; _UPD+=(geo); fi
-    _upd_row "$1" "$(date -r "$f" +%F)" "$2" "$st"
-}
-
 _update_xray() {
     log "updating xray-core"
     bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install -u root || { err "xray update failed"; return 1; }
     if [ -f "$XRAY_CONFIG" ] && ! xray_test "$XRAY_CONFIG"; then
         warn "the new xray rejects the current config; check: xvei apply"
+        return 1
     fi
     xray_restart
     check_service xray || true
@@ -141,11 +117,11 @@ _apply_updates() {
     local c rc=0
     for c in "${_UPD[@]}"; do
         case "$c" in
-            xray)      _update_xray ;;
+            xray)      _update_xray || rc=1 ;;
             hysteria2) _update_hy2 ;;
             turnable)  turnable_install && systemctl try-restart "$TURNABLE_SERVICE" || rc=1 ;;
             naive)     naive_install update && systemctl try-restart "$NAIVE_SERVICE" || rc=1 ;;
-            geo)       xray_update_geo && xray_restart && ok "geo data updated" ;;
+            geo)       xray_update_geo || rc=1 ;;
         esac
     done
     # xvei last: it replaces the script files this process is running from
@@ -168,9 +144,7 @@ check_updates() {
     _check_hy2
     _check_turnable
     _check_naive
-    local geo_tag; geo_tag="$(_gh_latest_tag "$GEO_REPO")"
-    _check_geo geoip.dat "$geo_tag"
-    _check_geo geosite.dat "$geo_tag"
+    _geo_check
     echo
 
     mapfile -t _UPD < <(printf '%s\n' "${_UPD[@]}" | awk 'NF && !seen[$0]++')

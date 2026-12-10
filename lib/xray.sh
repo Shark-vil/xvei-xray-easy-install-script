@@ -23,18 +23,16 @@ xray_remove_pkg() {
     bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ remove --purge || true
 }
 
-# The XTLS installer already ships geoip.dat / geosite.dat and puts them in the
-# right asset dir. This is an explicit opt-in refresh to the latest release.
-xray_update_geo() {
-    log "refreshing geoip.dat / geosite.dat via XTLS/Xray-install"
-    bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install-geodata
-}
-
 # xray_test <config-file>   (file must end in .json - xray infers format from it)
 xray_test() {
-    local out
-    out="$(xray run -test -config "$1" 2>&1)" && return 0
-    out="$(xray -test -config "$1" 2>&1)" && return 0
+    local out asset_dir="${XRAY_LOCATION_ASSET:-}"
+    if [ -z "${XRAY_LOCATION_ASSET+x}" ]; then
+        if [ -f "$GEO_UNIT" ]; then asset_dir="$GEO_CURRENT"
+        else asset_dir="$(_geo_default_dir)"; fi
+    fi
+    [ -n "$asset_dir" ] || asset_dir="$(dirname "$(readlink -f "$(command -v xray)")")"
+    out="$(XRAY_LOCATION_ASSET="$asset_dir" xray run -test -config "$1" 2>&1)" && return 0
+    out="$(XRAY_LOCATION_ASSET="$asset_dir" xray -test -config "$1" 2>&1)" && return 0
     echo "$out" >&2
     return 1
 }

@@ -84,3 +84,28 @@ xvei remove --all    # xvei и всё, что он настроил
 | `/etc/nginx/sites-enabled/xvei.conf` или `/etc/nginx/conf.d/xvei.conf`, `/var/www/xvei-site` | сайт-заглушка |
 | `/etc/turnable/config.json` | конфиг Turnable |
 | `/usr/local/lib/xvei` | сам xvei |
+## Геоданные Xray
+
+`xvei geo status` показывает текущий источник GeoIP и GeoSite. Выберите его
+через меню **Geodata** или командой `xvei geo set <источник>`. Доступны
+`default` (XTLS), `v2fly`, `runetfreedom`, `loyalsoldier` и `iran`.
+`xvei update-geo` обновляет оба файла из выбранного источника. Комплект
+проверяется по SHA-256 и на совместимость с текущим конфигом Xray.
+Выбор `default` возвращает штатный поиск файлов Xray. Принудительное
+обновление в режиме `default` устанавливает актуальные GeoIP Full и
+GeoSite Expanded от XTLS.
+
+## Мониторинг
+
+`sudo xvei monitor` проверяет настроенные службы, порты, контейнер WARP,
+SOCKS/HTTP-прокси, сертификаты и сайт. Код выхода `1` означает сбой.
+Для автоматических запусков добавьте `/usr/local/bin/xvei monitor` в
+crontab root с нужным интервалом.
+
+`sudo xvei monitor init` создаёт `/etc/xvei/monitor.json`. Заполните
+`discord_webhook` и/или пару `telegram_token` и `telegram_chat_id`, чтобы
+получать уведомления о сбоях и восстановлении. `probe_url` задаёт HTTPS-адрес,
+который должен открываться через проверяемые прокси.
+По умолчанию `auto_repair` отключён. Значение `true` разрешает одну попытку
+перезапуска управляемой службы за запуск при падении или отсутствии порта.
+Для остановленного WARP монитор попробует перезапустить контейнер.

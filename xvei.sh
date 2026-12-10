@@ -58,7 +58,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall geo update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
@@ -78,7 +78,6 @@ wizard_install() {
     # bootstrap already links it; a run from a git clone needs it too
     [ -e /usr/local/bin/xvei ] || ln -sf "$XVEI_ROOT/xvei.sh" /usr/local/bin/xvei
     ensure_core_deps
-    xray_install
     py init >/dev/null 2>&1 || true
     py wizard || return 1
     py set-meta --server-ip "$(server_ip)" >/dev/null || true
@@ -119,12 +118,13 @@ xvei - a simple Xray server setup manager
   xvei edit                interactive menu
   xvei apply               regenerate + validate + restart from the current state
 
-  xvei add-inbound  <type> [--port N] [--dest SNI] [--method M]
+  xvei add-inbound  <type> [--port N] [--dest SNI] [--method M] [--mode xray|native]
        types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls
               trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
                         --dest takes the VK call link)
   xvei remove-inbound <tag>
+  xvei inbound-mode <tag> xray|native
   xvei add-outbound   <warp|tor|LINK ...> [--tag T]
        LINK: vless:// vmess:// trojan:// ss:// socks5:// http:// share link
              (quote it: it contains &)
@@ -159,6 +159,10 @@ xvei - a simple Xray server setup manager
   xvei check-updates       compare xvei / xray / hysteria2 / turnable / naive / geo data with the
                            latest releases and offer to update
   xvei update-geo          refresh geoip/geosite
+  xvei geo status          show the active geodata source
+  xvei geo set <default|v2fly|runetfreedom|loyalsoldier|iran>
+  xvei monitor             check configured services and notify on changes
+  xvei monitor init        create /etc/xvei/monitor.json
   xvei self-update         re-fetch the script tree
   xvei remove [--all [--packages]] [--yes]
                            uninstall only xvei (Xray keeps running);
@@ -175,6 +179,7 @@ case "$cmd" in
     apply)               apply_all ;;
     add-inbound)         _apply_after add-inbound "$@" ;;
     remove-inbound)      _apply_after remove-inbound "$@" ;;
+    inbound-mode)        _apply_after inbound-mode "$@" ;;
     add-outbound)        _apply_after add-outbound "$@" ;;
     remove-outbound)     _apply_after remove-outbound "$@" ;;
     rule)                _apply_after rule "$@" ;;
@@ -197,7 +202,9 @@ case "$cmd" in
                              *)      die "usage: xvei firewall [status|open|setup]" ;;
                          esac ;;
     check-updates)       check_updates ;;
-    update-geo)          require_root; xray_update_geo; xray_restart; ok "geo updated" ;;
+    update-geo)          require_root; xray_update_geo ;;
+    geo)                 geo_command "$@" ;;
+    monitor)             require_root; py monitor "$@" ;;
     self-update)         self_update ;;
     backup)              require_root
                          case "${1:-list}" in

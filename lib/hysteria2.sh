@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # Hysteria2 server: installed via the official installer, config rendered by
-# the python engine. All egress is forwarded into Xray's local SOCKS5 inbound,
-# so Xray owns the routing.
+# the python engine. Egress is direct or routed through Xray.
 
 HY2_INSTALL_URL="https://get.hy2.sh/"
 
@@ -70,5 +69,6 @@ hy2_apply() {
     systemctl restart "$HY2_SERVICE"
     if ! check_service "$HY2_SERVICE"; then
         warn "hysteria2 failed to start; check: journalctl -u $HY2_SERVICE -n40"
+        return 1
     fi
 }

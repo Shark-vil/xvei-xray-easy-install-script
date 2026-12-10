@@ -30,8 +30,8 @@ automatically). Each gets a random secret path; anything else that reaches the
 port, such as a browser, gets the website.
 [How it works](architecture.md#one-port-443-for-many-inbounds)
 
-`hysteria2`, `turnable` and `naive` are separate programs; they hand their traffic to
-Xray, so routing rules apply to them too.
+`hysteria2`, `turnable` and `naive` run as separate services. Xray routing
+rules apply when their routing mode is set to `xray`.
 
 ## Add or remove
 
@@ -63,3 +63,19 @@ prints JSON for the [official NaïveProxy client](https://github.com/klzgrad/nai
 Browser requests to the NaïveProxy address show the [xvei site](site.md).
 Update the Caddy server via `xvei check-updates`. View its logs with
 `journalctl -u xvei-naive -n 50`.
+
+## Standalone mode
+
+Hysteria 2, NaïveProxy and Turnable support routing through Xray or running
+standalone. Select the mode in the wizard or the **Inbounds** menu. A new
+installation can omit Xray when every selected service runs standalone.
+
+```bash
+xvei add-inbound hysteria2 --mode native
+xvei inbound-mode hy2 xray
+```
+
+Standalone Hysteria 2 and NaïveProxy connect directly from the server.
+For standalone Turnable, `xvei links turnable` shows the client command and
+its local SOCKS5 address. The Turnable SOCKS5 backend supports TCP CONNECT.
+Xray routing rules apply to services in `xray` mode.

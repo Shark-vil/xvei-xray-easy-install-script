@@ -10,6 +10,35 @@ TURNABLE_DIR="/etc/turnable"
 TURNABLE_CONFIG="$TURNABLE_DIR/config.json"
 TURNABLE_SERVICE="turnable"
 TURNABLE_UNIT="/etc/systemd/system/$TURNABLE_SERVICE.service"
+TURNABLE_SOCKS_SERVICE="xvei-turnable-socks"
+TURNABLE_SOCKS_UNIT="/etc/systemd/system/$TURNABLE_SOCKS_SERVICE.service"
+
+turnable_socks_up() {
+    local port="$1" python
+    [[ "$port" =~ ^[0-9]+$ ]] || return 1
+    python="$(find_python)" || return 1
+    install -m 644 "$XVEI_ROOT/pyengine/turnsocks.py" "$TURNABLE_DIR/socks.py" || return 1
+    cat > "$TURNABLE_SOCKS_UNIT" <<EOF
+[Unit]
+Description=Turnable local SOCKS5 backend (managed by xvei)
+After=network.target
+
+[Service]
+DynamicUser=true
+ExecStart=$python $TURNABLE_DIR/socks.py $port
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+EOF
+    systemctl daemon-reload && systemctl restart "$TURNABLE_SOCKS_SERVICE"
+}
+
+turnable_socks_down() {
+    [ -f "$TURNABLE_SOCKS_UNIT" ] || return 0
+    systemctl stop "$TURNABLE_SOCKS_SERVICE" || return 1
+    rm -f "$TURNABLE_SOCKS_UNIT" "$TURNABLE_DIR/socks.py"
+    systemctl daemon-reload
+}
 
 turnable_install() (
     local arch asset release version digest tmp
@@ -50,16 +79,24 @@ turnable_apply() {
     local newcfg="$1"
     if [ -z "$newcfg" ] || [ ! -s "$newcfg" ]; then
         turnable_down
-        return 0
+        return
     fi
-    local grp; grp="$(id -gn nobody 2>/dev/null || echo nogroup)"
+    local grp mode port dependency=""
+    grp="$(id -gn nobody 2>/dev/null || echo nogroup)"
     mkdir -p "$TURNABLE_DIR"
+    read -r mode port <<< "$(py turnable-info mode native_port)"
+    if [ "$mode" = native ]; then
+        turnable_socks_up "$port" || return 1
+        dependency="Wants=$TURNABLE_SOCKS_SERVICE.service
+After=$TURNABLE_SOCKS_SERVICE.service"
+    fi
     install -m 640 -g "$grp" "$newcfg" "$TURNABLE_CONFIG"
     cat > "$TURNABLE_UNIT" <<EOF
 [Unit]
 Description=Turnable tunnel server (managed by xvei)
 After=network-online.target
 Wants=network-online.target
+$dependency
 
 [Service]
 User=nobody
@@ -82,6 +119,7 @@ EOF
         warn "Turnable failed to start; check: journalctl -u $TURNABLE_SERVICE -n40"
         return 1
     fi
+    if [ "$mode" != native ]; then turnable_socks_down || return 1; fi
     turnable_check_link
 }
 
@@ -96,6 +134,7 @@ turnable_down() {
     [ -f "$TURNABLE_UNIT" ] || return 0
     xvei_owns turnable || return 0
     systemctl disable --now "$TURNABLE_SERVICE" 2>/dev/null || true
+    turnable_socks_down || return 1
     rm -f "$TURNABLE_UNIT"
     systemctl daemon-reload
     rm -rf "$TURNABLE_DIR" "$TURNABLE_BIN"

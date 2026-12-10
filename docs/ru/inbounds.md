@@ -30,8 +30,8 @@ Inbound — способ, которым клиенты подключаются
 порт, например браузер, получает сайт-заглушку.
 [Как это работает](architecture.md#один-порт-443-на-много-inbounds)
 
-`hysteria2`, `turnable` и `naive` — отдельные программы; они передают трафик в Xray,
-поэтому правила маршрутизации действуют и на них.
+`hysteria2`, `turnable` и `naive` работают как отдельные сервисы. В режиме
+`xray` их трафик обрабатывают правила маршрутизации Xray.
 
 ## Добавить или убрать
 
@@ -63,3 +63,19 @@ xvei client-config naive
 Обычный HTTPS-запрос к адресу NaïveProxy показывает [сайт xvei](site.md).
 Сервер Caddy обновляется через `xvei check-updates`. Логи доступны через
 `journalctl -u xvei-naive -n 50`.
+
+## Автономный режим
+
+Hysteria 2, NaïveProxy и Turnable поддерживают режимы **через Xray** и
+**автономно**. Выбор доступен в мастере и меню **Inbounds**. При новой
+установке мастер может обойтись без Xray, если все выбранные сервисы автономны.
+
+```bash
+xvei add-inbound hysteria2 --mode native
+xvei inbound-mode hy2 xray
+```
+
+Автономные Hysteria 2 и NaïveProxy выходят напрямую с сервера. Для автономного
+Turnable команда `xvei links turnable` покажет команду запуска клиента и
+локальный SOCKS5-адрес. Серверный SOCKS5 Turnable поддерживает TCP CONNECT.
+Правила Xray применяются к сервисам в режиме `xray`.

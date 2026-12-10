@@ -41,7 +41,7 @@ def build(data: dict, cfg: dict) -> str | None:
                 "routes": [{
                     "id": ROUTE_ID,
                     "address": "127.0.0.1",
-                    "port": ib["local_port"],
+                    "port": ib["native_port"] if ib.get("mode") == "native" else ib["local_port"],
                     "socket": "tcp",
                     "transport": "mpath",
                     "encryption": "handshake",

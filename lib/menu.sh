@@ -95,6 +95,8 @@ main_menu() {
         ui_opt 10 "Updates" "xvei / xray / hysteria2 / turnable / naive / geo data"
         ui_opt 11 "Backups" "view / compare / roll back / back up now"
         ui_opt 12 "Uninstall xvei"
+        ui_opt 13 "Geodata" "default / v2fly / RunetFreedom / Loyalsoldier / Iran"
+        ui_opt 14 "Monitor" "service and connectivity checks"
         ui_back Exit
         local c; c="$(read_value "Choose" 0)"
         case "$c" in
@@ -110,6 +112,10 @@ main_menu() {
             10) check_updates ;;
             11) py menu backups;  _menu_apply_if_changed $? ;;
             12) xvei_remove && exit 0 ;;
+            13) geo_command status
+                local source; source="$(read_value "Source (default/v2fly/runetfreedom/loyalsoldier/iran)")"
+                [ -z "$source" ] || geo_command set "$source" ;;
+            14) py monitor ;;
             0|"") return 0 ;;
             *) warn "unknown choice" ;;
         esac

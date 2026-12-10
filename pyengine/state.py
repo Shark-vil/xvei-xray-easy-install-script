@@ -31,6 +31,13 @@ INBOUND_TYPES = (
     "naive",
 )
 SERVICES = ("hysteria2", "turnable", "naive")
+SERVICE_MODES = ("xray", "native")
+PRIVATE_DESTINATIONS = (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+    "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
+    "224.0.0.0/4", "240.0.0.0/4", "::/128", "::1/128",
+    "fc00::/7", "fe80::/10", "ff00::/8",
+)
 
 # inbounds that live behind the :443 TLS inbound's fallbacks (no port of their own)
 FALLBACK_TYPES = ("vless-ws", "trojan-tcp", "trojan-ws", "vmess-ws")
@@ -142,9 +149,19 @@ def owned_present(data: dict, cfg: dict) -> dict[str, str]:
 
 
 def service(data: dict, cfg: dict, name: str) -> dict | None:
-    """The service record, if its Xray inbound is still there."""
+    """Active standalone service, or one with a corresponding Xray inbound."""
     rec = data.get(name)
-    return rec if rec and xc.find_inbound(cfg, rec.get("tag", "")) else None
+    return rec if rec and (rec.get("mode") == "native" or
+                           xc.find_inbound(cfg, rec.get("tag", ""))) else None
+
+
+def inbound_rows(data: dict, cfg: dict) -> list[tuple[str, str]]:
+    rows = [(ib.get("tag") or "(no tag)", xc.inbound_detail(ib)) for ib in xc.inbounds(cfg)]
+    for kind in SERVICES:
+        rec = service(data, cfg, kind)
+        if rec and rec.get("mode") == "native":
+            rows.append((rec["tag"], f"{kind} native :{rec['port']}"))
+    return rows
 
 
 def builtin_tag(name: str) -> str:
@@ -167,6 +184,8 @@ def builtin_free(data: dict, cfg: dict, name: str) -> bool:
 def needs(data: dict, cfg: dict) -> list[str]:
     """External resources lib/apply.sh has to provision for this config."""
     out: list[str] = []
+    if xc.inbounds(cfg) or data.get("adopted"):
+        out.append("xray")
     # an xvei inbound that terminates TLS itself; one that only rides the
     # fallbacks of someone else's TLS inbound uses that one's cert and site
     if any(((xc.find_inbound(cfg, t).get("streamSettings") or {}).get("security") == "tls")

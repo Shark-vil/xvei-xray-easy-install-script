@@ -82,3 +82,27 @@ remove the packages without asking). A git clone is not deleted.
 | `/etc/nginx/sites-enabled/xvei.conf` or `/etc/nginx/conf.d/xvei.conf`, `/var/www/xvei-site` | website |
 | `/etc/turnable/config.json` | Turnable config |
 | `/usr/local/lib/xvei` | xvei itself |
+## Xray geodata
+
+`xvei geo status` shows the active GeoIP and GeoSite source. Change it in
+the **Geodata** menu or via `xvei geo set <source>`. Available sources are
+`default` (XTLS), `v2fly`, `runetfreedom`, `loyalsoldier` and `iran`.
+`xvei update-geo` refreshes the selected pair. xvei verifies SHA-256 and
+checks the current Xray configuration against the new files.
+Selecting `default` restores Xray's normal asset lookup. Running an update
+with `default` selected installs XTLS GeoIP Full and GeoSite Expanded.
+
+## Monitoring
+
+`sudo xvei monitor` checks configured services, listeners, the WARP container,
+SOCKS/HTTP proxies, certificates and the website. Exit code `1` indicates a
+failed check. Add `/usr/local/bin/xvei monitor` to root's crontab with the
+interval you want.
+
+`sudo xvei monitor init` creates `/etc/xvei/monitor.json`. Set
+`discord_webhook`, or set both `telegram_token` and `telegram_chat_id`,
+to receive failure and recovery notifications. Set `probe_url` to an HTTPS
+URL reachable through your proxies.
+`auto_repair` defaults to `false`. Set it to `true` to allow one restart
+attempt per run for managed services that stopped or lost a listener, and
+for a stopped WARP container.

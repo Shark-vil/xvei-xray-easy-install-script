@@ -151,8 +151,8 @@ def cmd_qr_pick(_a) -> int:
     """Menu "Links / QR codes": pick an inbound, then a client; prints
     "<inbound · client>\\t<link>", or exits 2 on Back."""
     data, cfg = _load(), _cfg()
-    rows = [(ib["tag"], xc.inbound_detail(ib)) for ib in xc.inbounds(cfg)
-            if ib.get("tag") and links.inbound_links(data, cfg, ib["tag"])]
+    rows = [(tag, detail) for tag, detail in st.inbound_rows(data, cfg)
+            if links.inbound_links(data, cfg, tag)]
     if not rows:
         util.warn("no inbound has a share link")
         return 2
@@ -216,6 +216,12 @@ def cmd_needs(_a) -> int:
     return 0
 
 
+def cmd_asset_override(_a) -> int:
+    env = _cfg().get("env") or {}
+    print(env.get("xray.location.asset") or env.get("XRAY_LOCATION_ASSET") or "")
+    return 0
+
+
 def cmd_set_meta(a) -> int:
     data = _load()
     before = json.dumps(data, sort_keys=True)
@@ -242,13 +248,18 @@ def cmd_set_meta(a) -> int:
 def cmd_add_inbound(a) -> int:
     data, cfg = _load(), _cfg()
     opts = {k: v for k, v in vars(a).items()
-            if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps") and v is not None}
+            if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps", "mode") and v is not None}
     return _finish(editor.add_inbound(data, cfg, a.type, **opts), data, cfg)
 
 
 def cmd_remove_inbound(a) -> int:
     data, cfg = _load(), _cfg()
     return _finish(editor.remove_inbound(data, cfg, a.tag), data, cfg)
+
+
+def cmd_inbound_mode(a) -> int:
+    data, cfg = _load(), _cfg()
+    return _finish(editor.set_inbound_mode(data, cfg, a.tag, a.mode), data, cfg)
 
 
 def cmd_add_outbound(a) -> int:
@@ -475,10 +486,9 @@ def cmd_summary(_a) -> int:
     kv("Template", f"{now['template']} {util.SYM['sep']} {detail}")
     print()
     sep = f" {util.SYM['sep']} "
-    items("Inbounds", [(ib.get("tag") or "(no tag)", xc.inbound_detail(ib)
-                        + (f"{sep}xvei {st.owned_type(data, ib.get('tag', ''))}"
-                           if st.owned_type(data, ib.get("tag", "")) else ""))
-                       for ib in xc.inbounds(cfg)])
+    items("Inbounds", [(tag, detail + (f"{sep}xvei {st.owned_type(data, tag)}"
+                                      if st.owned_type(data, tag) else ""))
+                       for tag, detail in st.inbound_rows(data, cfg)])
     items("Outbounds", [(o.get("tag") or "(no tag)", xc.outbound_detail(o)
                          + (f"{sep}default route" if i == 0 else ""))
                         for i, o in enumerate(xc.outbounds(cfg))])
@@ -504,9 +514,6 @@ _WIZARD_TYPES = [
 def cmd_wizard(a) -> int:
     data, cfg = _load(), _cfg()
     util.header("Install wizard")
-    if not data.get("adopted") and not xc.outbounds(cfg) and not xc.inbounds(cfg):
-        cfg = {**xc.skeleton(), **{k: v for k, v in cfg.items()
-                                   if k not in ("inbounds", "outbounds", "routing")}}
     chosen: list[str] = []
     for val, label in _WIZARD_TYPES:
         if util.confirm(f"Enable {label}?", default_yes=(val == "vless-tls")):
@@ -525,16 +532,18 @@ def cmd_wizard(a) -> int:
         data["cert"]["privkey"] = f"/etc/letsencrypt/live/{data['domain']}/privkey.pem"
 
     for itype in chosen:
-        editor.add_inbound(data, cfg, itype)
+        mode = editor.choose_service_mode() if itype in st.SERVICES else None
+        editor.add_inbound(data, cfg, itype, mode=mode)
 
     if (set(st.TLS_TYPES) | {"naive"}) & set(chosen):
         if util.confirm("Configure the camouflage site (what a browser sees on the domain)?",
                         default_yes=False):
             editor.menu_site(data, cfg)
 
-    editor.menu_template(data, cfg)
+    if "xray" in st.needs(data, cfg):
+        editor.menu_template(data, cfg)
+        xc.save_pending(cfg)
     st.save(data)
-    xc.save_pending(cfg)
     util.ok("wizard complete")
     return 0
 
@@ -551,6 +560,14 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(fn=cmd_build)
 
     sub.add_parser("sync-cert").set_defaults(fn=cmd_sync_cert)
+
+    def run_monitor(a):
+        import monitor
+        return monitor.run(a.action)
+
+    mon = sub.add_parser("monitor")
+    mon.add_argument("action", choices=("run", "init"), nargs="?", default="run")
+    mon.set_defaults(fn=run_monitor)
 
     lk = sub.add_parser("link")
     lk.add_argument("tag")
@@ -574,6 +591,7 @@ def build_parser() -> argparse.ArgumentParser:
     sg.set_defaults(fn=cmd_state_get)
 
     sub.add_parser("needs").set_defaults(fn=cmd_needs)
+    sub.add_parser("asset-override").set_defaults(fn=cmd_asset_override)
     sub.add_parser("list-inbounds").set_defaults(fn=cmd_list_inbounds)
     sub.add_parser("summary").set_defaults(fn=cmd_summary)
     sub.add_parser("ports").set_defaults(fn=cmd_ports)
@@ -606,6 +624,7 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--port", type=int)
     ai.add_argument("--dest")
     ai.add_argument("--method")
+    ai.add_argument("--mode", choices=st.SERVICE_MODES)
     ai.add_argument("--tag")
     ai.add_argument("--up-mbps", dest="up_mbps", type=int)
     ai.add_argument("--down-mbps", dest="down_mbps", type=int)
@@ -614,6 +633,11 @@ def build_parser() -> argparse.ArgumentParser:
     ri = sub.add_parser("remove-inbound")
     ri.add_argument("tag")
     ri.set_defaults(fn=cmd_remove_inbound)
+
+    im = sub.add_parser("inbound-mode")
+    im.add_argument("tag")
+    im.add_argument("mode", choices=st.SERVICE_MODES)
+    im.set_defaults(fn=cmd_inbound_mode)
 
     ao = sub.add_parser("add-outbound")
     ao.add_argument("items", nargs="+", metavar="warp|tor|LINK",

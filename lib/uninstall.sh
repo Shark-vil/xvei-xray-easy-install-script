@@ -123,6 +123,7 @@ _remove_all() {
         naive_down || return 1
         warp_down
         tor_down
+        geo_teardown
         xray_remove_pkg
         nginx_teardown
         cert_hook_teardown

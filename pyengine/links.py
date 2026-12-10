@@ -60,8 +60,6 @@ def _hysteria2_link(data: dict, rec: dict) -> str:
 def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | None:
     """[(client name, link)] of an inbound; None if there is no such inbound."""
     ib = xc.find_inbound(cfg, tag)
-    if ib is None:
-        return None
     hy = st.service(data, cfg, "hysteria2")
     if hy and hy["tag"] == tag:
         return [("", _hysteria2_link(data, hy))]
@@ -72,7 +70,7 @@ def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | No
     if tu and tu["tag"] == tag:
         link = _turnable_link(tu)
         return [("", link)] if link else []
-    return rawlinks.inbound_links(data, cfg, ib)[0]
+    return rawlinks.inbound_links(data, cfg, ib)[0] if ib else None
 
 
 def _note(data: dict, cfg: dict, ib: dict) -> str:
@@ -98,12 +96,12 @@ def _client(name: str, link: str) -> None:
 def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
     util.header("Client links")
     shown = False
-    for ib in xc.inbounds(cfg):
-        t = ib.get("tag")
-        if not t or (tag and t != tag):
+    for t, detail in st.inbound_rows(data, cfg):
+        ib = xc.find_inbound(cfg, t)
+        if t == "(no tag)" or (tag and t != tag):
             continue
         shown = True
-        _inbound_title(t, _detail(data, ib))
+        _inbound_title(t, _detail(data, ib) if ib else detail)
         tu = st.service(data, cfg, "turnable")
         if tu and tu["tag"] == t:
             link = _turnable_link(tu)
@@ -111,11 +109,15 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
                     f"turnable client -l 127.0.0.1:{TURNABLE_CLIENT_PORT} "
                     f"'{link or '<not available: Turnable is not installed>'}'")
             print()
-            _client("2. Proxy app (v2rayNG, NekoBox, ...), import:", turnable_app_link(ib))
+            if tu.get("mode") == "native":
+                _client("2. Configure your app to use this local SOCKS5 proxy:",
+                        f"socks5://127.0.0.1:{TURNABLE_CLIENT_PORT}")
+            else:
+                _client("2. Proxy app (v2rayNG, NekoBox, ...), import:", turnable_app_link(ib))
             continue
         found = inbound_links(data, cfg, t) or []
         if not found:
-            print(util.paint(f"  no link: {_note(data, cfg, ib) or 'unknown'}", util.DIM))
+            print(util.paint(f"  no link: {(_note(data, cfg, ib) if ib else '') or 'unknown'}", util.DIM))
         for i, (name, link) in enumerate(found):
             if i:
                 print()

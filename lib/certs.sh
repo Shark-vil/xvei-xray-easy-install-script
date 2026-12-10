@@ -41,11 +41,13 @@ cert_issue() {
     fi
     if [ "$(state_get cert.mode)" = letsencrypt ]; then
         groupadd -f xraycert || die "cannot create xraycert group"
-        mkdir -p /etc/systemd/system/xray.service.d || die "cannot create Xray drop-in directory"
-        printf '[Service]\nSupplementaryGroups=xraycert\n' \
-            > /etc/systemd/system/xray.service.d/20-xvei-certificates.conf \
-            || die "cannot write Xray certificate drop-in"
-        systemctl daemon-reload || die "cannot reload systemd"
+        if systemctl cat xray.service >/dev/null 2>&1; then
+            mkdir -p /etc/systemd/system/xray.service.d || die "cannot create Xray drop-in directory"
+            printf '[Service]\nSupplementaryGroups=xraycert\n' \
+                > /etc/systemd/system/xray.service.d/20-xvei-certificates.conf \
+                || die "cannot write Xray certificate drop-in"
+            systemctl daemon-reload || die "cannot reload systemd"
+        fi
         _cert_copy_xray "/etc/letsencrypt/live/$domain" || die "cannot copy Xray certificates"
         py set-meta --cert-fullchain /etc/xray/certs/fullchain.pem \
             --cert-privkey /etc/xray/certs/privkey.pem >/dev/null \
@@ -198,5 +200,5 @@ cert_renew_hook_run() {
         && systemctl restart "$HY2_SERVICE" 2>/dev/null || true
     systemctl is-active --quiet "$NAIVE_SERVICE" 2>/dev/null \
         && systemctl restart "$NAIVE_SERVICE" || true
-    check_service xray || true
+    if systemctl cat xray.service >/dev/null 2>&1; then check_service xray || true; fi
 }
