@@ -1,13 +1,14 @@
 """Client share links and full client configs, from config.json.
 
 Xray inbounds get their links from rawlinks (read off the inbound itself);
-Hysteria2 and Turnable, which run outside Xray, from the xvei state.
+Hysteria2, Turnable and NaiveProxy, which run outside Xray, from the xvei state.
 """
 from __future__ import annotations
 
 import os
 from urllib.parse import quote, urlencode
 
+import naiveconf
 import proxylinks
 import rawlinks
 import routing
@@ -64,6 +65,9 @@ def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | No
     hy = st.service(data, cfg, "hysteria2")
     if hy and hy["tag"] == tag:
         return [("", _hysteria2_link(data, hy))]
+    naive = st.service(data, cfg, "naive")
+    if naive and naive["tag"] == tag:
+        return [("", f"{naiveconf.proxy_url(data, naive, 'naive+https')}#{quote(tag, safe='')}")]
     tu = st.service(data, cfg, "turnable")
     if tu and tu["tag"] == tag:
         link = _turnable_link(tu)

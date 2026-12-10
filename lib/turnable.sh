@@ -3,50 +3,36 @@
 # TURN relays of VK calls to this server, which forwards it into a local plain
 # VLESS inbound of Xray. Unstable (VK can break it at any time) and not
 # anonymous (VK sees this server's IP). Config rendered by pyengine/turnconf.py.
-#
-# The release is pinned to a version whose source was reviewed and is checked
-# against these sha256 sums (as published for the GitHub release assets).
 
-TURNABLE_VERSION="0.7.1"
+TURNABLE_REPO="TheAirBlow/Turnable"
 TURNABLE_BIN="/usr/local/bin/turnable"
 TURNABLE_DIR="/etc/turnable"
 TURNABLE_CONFIG="$TURNABLE_DIR/config.json"
 TURNABLE_SERVICE="turnable"
 TURNABLE_UNIT="/etc/systemd/system/$TURNABLE_SERVICE.service"
 
-_turnable_sha256() {
-    case "$1" in
-        amd64) echo 557e439c541e395ed497dceda6227116479fcd5c1f7fdbc0210fea5e4deaf0a7 ;;
-        arm64) echo 0a01361973ba6594dc7a8bdf5866009f48d2ea97a2bd0672191f92bedd1236d4 ;;
-    esac
-}
-
-turnable_install() {
-    if [ -x "$TURNABLE_BIN" ] && [ "$(cat "$TURNABLE_DIR/.version" 2>/dev/null)" = "$TURNABLE_VERSION" ]; then
-        return 0
-    fi
-    local arch tmp
+turnable_install() (
+    local arch asset release version digest tmp
     case "$(uname -m)" in
         x86_64)        arch=amd64 ;;
         aarch64|arm64) arch=arm64 ;;
-        *) die "Turnable: unsupported architecture $(uname -m) (amd64 / arm64 only)" ;;
+        *) err "Turnable: unsupported architecture $(uname -m) (amd64 / arm64 only)"; return 1 ;;
     esac
-    log "installing Turnable $TURNABLE_VERSION ($arch)"
-    tmp="$(mktemp)"
-    if ! curl -fsSL -o "$tmp" \
-        "https://github.com/TheAirBlow/Turnable/releases/download/$TURNABLE_VERSION/turnable-linux-$arch"; then
-        rm -f "$tmp"
-        die "Turnable download failed"
+    asset="turnable-linux-$arch"
+    release="$(gh_release_asset "$TURNABLE_REPO" "$asset")" \
+        || { err "Turnable: could not find a verified latest release"; return 1; }
+    read -r version digest <<< "$release"
+    if [ -x "$TURNABLE_BIN" ] && [ "$(cat "$TURNABLE_DIR/.version" 2>/dev/null)" = "$version" ]; then
+        return 0
     fi
-    if [ "$(sha256sum "$tmp" | awk '{print $1}')" != "$(_turnable_sha256 "$arch")" ]; then
-        rm -f "$tmp"
-        die "Turnable binary checksum mismatch; not installed"
-    fi
-    install -m 755 "$tmp" "$TURNABLE_BIN"
-    rm -f "$tmp"
-    mkdir -p "$TURNABLE_DIR"
-    echo "$TURNABLE_VERSION" > "$TURNABLE_DIR/.version"
-}
+    log "installing Turnable $version ($arch)"
+    tmp="$(mktemp "$TURNABLE_BIN.XXXXXX")" || return 1
+    trap 'rm -f "$tmp"' EXIT
+    gh_download_asset "$TURNABLE_REPO" "$version" "$asset" "$digest" "$tmp" \
+        || { err "Turnable download or SHA-256 verification failed"; return 1; }
+    mkdir -p "$TURNABLE_DIR" && chmod 755 "$tmp" && mv -fT "$tmp" "$TURNABLE_BIN" \
+        && printf '%s\n' "$version" > "$TURNABLE_DIR/.version"
+)
 
 # ML-KEM key pair for the server, generated once and kept in the state
 turnable_ensure_keys() {
@@ -94,6 +80,7 @@ EOF
     systemctl restart "$TURNABLE_SERVICE"
     if ! check_service "$TURNABLE_SERVICE"; then
         warn "Turnable failed to start; check: journalctl -u $TURNABLE_SERVICE -n40"
+        return 1
     fi
     turnable_check_link
 }

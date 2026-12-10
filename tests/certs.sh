@@ -9,6 +9,7 @@ sed "s|/etc/|$tmp/etc/|g; s|/usr/local/bin/xvei|$tmp/xvei|g" lib/certs.sh > "$tm
 source "$tmp/certs.sh"
 HY2_CONFIG="$tmp/no-hysteria"
 HY2_SERVICE=hysteria-server
+NAIVE_SERVICE=xvei-naive
 mode=letsencrypt
 state_get() {
     case "$1" in
@@ -62,6 +63,7 @@ grep -q key1 "$dst/privkey.pem"
 RENEWED_LINEAGE="$src" cert_renew_hook_run
 cmp "$src/privkey.pem" "$dst/privkey.pem"
 grep -q 'restart xray.service' "$tmp/services"
+grep -q 'restart xvei-naive' "$tmp/services"
 # Copy failures must prevent service restarts.
 : > "$tmp/services"
 mv "$src/privkey.pem" "$src/privkey.saved"
@@ -79,4 +81,14 @@ export tmp
 echo key3 > "$src/privkey.pem"
 RENEWED_LINEAGE="$src" bash "$hook"
 cmp "$src/privkey.pem" "$dst/privkey.pem"
+grep -q 'restart xvei-naive' "$hook"
+# A failed first issue in trusted mode returns the previously running services.
+ensure_bin() { :; }
+certbot() { return 1; }
+err() { :; }
+rm -f "$src/fullchain.pem"
+: > "$tmp/services"
+if cert_issue trusted; then exit 1; fi
+grep -q 'start nginx' "$tmp/services"
+grep -q 'start xray' "$tmp/services"
 echo 'certificate checks passed'

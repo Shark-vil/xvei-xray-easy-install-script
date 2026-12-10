@@ -217,14 +217,14 @@ def _shadowsocks(ib: dict, data: dict) -> dict:
     }
 
 
-def _hysteria2_socks(ib: dict, data: dict) -> dict:
-    """The local SOCKS5 that the Hysteria2 service forwards all traffic into."""
+def _local_socks(ib: dict, data: dict) -> dict:
+    """The local SOCKS5 that Hysteria2 or NaiveProxy forwards traffic into."""
     return {
         "listen": "127.0.0.1",
         "port": ib["socks_port"],
         "protocol": "socks",
         "tag": ib["tag"],
-        "settings": {"auth": "noauth", "udp": True},
+        "settings": {"auth": "noauth", "udp": ib["type"] == "hysteria2"},
         "sniffing": SNIFF,
     }
 
@@ -238,7 +238,8 @@ _BUILDERS = {
     "trojan-ws": _trojan_ws,
     "vmess-ws": _vmess_ws,
     "shadowsocks": _shadowsocks,
-    "hysteria2": _hysteria2_socks,
+    "hysteria2": _local_socks,
+    "naive": _local_socks,
     "turnable": _turnable_local,
 }
 
@@ -271,5 +272,6 @@ def default_tag(itype: str) -> str:
         "vmess-ws": "vmess_ws",
         "shadowsocks": "ss",
         "hysteria2": "hy2",
+        "naive": "naive",
         "turnable": "turnable",
     }[itype]

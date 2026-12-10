@@ -58,7 +58,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 turnable warp tor firewall update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
@@ -80,9 +80,9 @@ wizard_install() {
     ensure_core_deps
     xray_install
     py init >/dev/null 2>&1 || true
-    py wizard
+    py wizard || return 1
     py set-meta --server-ip "$(server_ip)" >/dev/null || true
-    apply_all
+    apply_all || return 1
     menu_status
     py show-links
     echo
@@ -121,7 +121,7 @@ xvei - a simple Xray server setup manager
 
   xvei add-inbound  <type> [--port N] [--dest SNI] [--method M]
        types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls
-              trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2
+              trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
                         --dest takes the VK call link)
   xvei remove-inbound <tag>
@@ -143,7 +143,7 @@ xvei - a simple Xray server setup manager
 
   xvei links [tag]         print client share links
   xvei qr <tag> [client]   print a QR code for one inbound (client: name or number)
-  xvei client-config <tag> print the full Xray client config (with routing rules)
+  xvei client-config <tag> print the Xray or NaiveProxy client config
   xvei status              services + active template
   xvei show-config [file]  print config.json (JSON5, comments kept) readably
   xvei firewall [status | open | setup]
@@ -156,7 +156,7 @@ xvei - a simple Xray server setup manager
                            change: list (10 a page, 1 = newest), view, compare with
                            the current config, roll back; keep N (default 20,
                            0 = automatic backups off)
-  xvei check-updates       compare xvei / xray / hysteria2 / geo data with the
+  xvei check-updates       compare xvei / xray / hysteria2 / turnable / naive / geo data with the
                            latest releases and offer to update
   xvei update-geo          refresh geoip/geosite
   xvei self-update         re-fetch the script tree

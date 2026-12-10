@@ -23,6 +23,7 @@ import hy2conf
 import turnconf
 import json5lite
 import links
+import naiveconf
 import routing
 import sites
 import state as st
@@ -69,7 +70,7 @@ def cmd_init(_a) -> int:
 
 
 def cmd_build(a) -> int:
-    """Render the Hysteria2 / Turnable configs for the config being applied."""
+    """Render the external service configs for the config being applied."""
     data, cfg = _load(), _cfg(pending=True)
     hy2 = hy2conf.build(data, cfg)
     if hy2 is not None:
@@ -79,6 +80,11 @@ def cmd_build(a) -> int:
     if tcfg is not None and a.turnable_out:
         util.atomic_write(a.turnable_out, tcfg, mode=0o600)
         util.ok(f"wrote {a.turnable_out}")
+    if a.naive_out:
+        naive = naiveconf.build(data, cfg)
+        if naive is not None:
+            util.atomic_write(a.naive_out, naive, mode=0o600)
+            util.ok(f"wrote {a.naive_out}")
     return 0
 
 
@@ -160,6 +166,13 @@ def cmd_qr_pick(_a) -> int:
 
 def cmd_client_config(a) -> int:
     data, cfg = _load(), _cfg()
+    naive = st.service(data, cfg, "naive")
+    if naive and naive["tag"] == a.tag:
+        if a.client not in (None, "1"):
+            util.die(f"{a.tag}: no client {a.client!r}")
+        print(json.dumps({"listen": "socks://127.0.0.1:1080",
+                          "proxy": naiveconf.proxy_url(data, naive, "https")}, indent=2))
+        return 0
     found = links.inbound_links(data, cfg, a.tag)
     if found is None:
         util.die(f"no inbound with tag {a.tag!r} (see: xvei links)")
@@ -207,6 +220,8 @@ def cmd_set_meta(a) -> int:
     data = _load()
     before = json.dumps(data, sort_keys=True)
     if a.domain is not None:
+        if data.get("naive"):
+            naiveconf.validate_domain(a.domain)
         data["domain"] = a.domain or None
     if a.email is not None:
         data["email"] = a.email
@@ -481,6 +496,7 @@ _WIZARD_TYPES = [
     ("vmess-ws", "VMess WebSocket (legacy clients only)"),
     ("shadowsocks", "Shadowsocks"),
     ("hysteria2", "Hysteria2"),
+    ("naive", "NaiveProxy (HTTPS, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),
 ]
 
@@ -511,7 +527,7 @@ def cmd_wizard(a) -> int:
     for itype in chosen:
         editor.add_inbound(data, cfg, itype)
 
-    if set(st.TLS_TYPES) & set(chosen):
+    if (set(st.TLS_TYPES) | {"naive"}) & set(chosen):
         if util.confirm("Configure the camouflage site (what a browser sees on the domain)?",
                         default_yes=False):
             editor.menu_site(data, cfg)
@@ -531,6 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
     b = sub.add_parser("build")
     b.add_argument("--hy2-out", default=HY2_CONFIG_DEFAULT)
     b.add_argument("--turnable-out", default=None)
+    b.add_argument("--naive-out", default=None)
     b.set_defaults(fn=cmd_build)
 
     sub.add_parser("sync-cert").set_defaults(fn=cmd_sync_cert)

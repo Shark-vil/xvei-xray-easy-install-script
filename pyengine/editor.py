@@ -11,6 +11,7 @@ import os
 import re
 
 import inbounds as ibmod
+import naiveconf
 import outbounds as obmod
 import proxylinks
 import reality
@@ -27,7 +28,7 @@ HY2_MARKER = "/var/lib/xvei/managed/hysteria2"
 
 def _used_ports(data: dict, cfg: dict) -> set[int]:
     ports = xc.used_ports(cfg)
-    for name in ("hysteria2", "turnable"):
+    for name in st.SERVICES:
         rec = st.service(data, cfg, name)
         if rec:
             ports |= {rec[k] for k in ("port", "socks_port", "local_port")
@@ -72,24 +73,29 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
     tag = opts.get("tag") or ibmod.default_tag(itype)
     if tag in xc.tags(cfg):
         util.die(f"tag {tag!r} is already used in config.json (pick another with --tag)")
-    if itype in ("hysteria2", "turnable") and st.service(data, cfg, itype):
+    if itype in st.SERVICES and st.service(data, cfg, itype):
         util.die(f"{itype} is already set up ({data[itype]['tag']}); remove it first")
     if (itype == "hysteria2" and os.path.exists("/etc/hysteria/config.yaml")
             and not os.path.exists(HY2_MARKER)):
         util.die("Hysteria2 is already configured on this server outside xvei "
                  "(/etc/hysteria/config.yaml); xvei will not overwrite it")
-    if itype in st.TLS_TYPES:
+    if itype in st.TLS_TYPES or itype == "naive":
         _ensure_domain(data)
     ib: dict = {"type": itype, "tag": tag, "uuid": util.new_uuid(),
                 "email": data.get("email") or "user@xvei"}
     used = _used_ports(data, cfg)
+    naive = st.service(data, cfg, "naive") or {}
 
     if itype == "vless-tls":
+        if naive.get("port") == 443:
+            util.die("port 443/tcp is already used by NaiveProxy")
         if 443 in xc.used_ports(cfg):
             util.die(f"port 443 is already used by {_port_owner(cfg, 443)}")
         ib["port"] = 443
     elif itype in st.FALLBACK_TYPES:
         if not xc.terminator(cfg):
+            if naive.get("port") == 443:
+                util.die("port 443/tcp is already used by NaiveProxy")
             util.die(f"{itype} rides the fallbacks of a TLS inbound on :443; "
                      "add vless-tls first")
         if itype != "trojan-tcp":
@@ -149,6 +155,23 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             local_port += 1
         ib.update(port=port, call_id=call_id, local_port=local_port,
                   turnable_uuid=util.new_uuid(), peers=5)
+    elif itype == "naive":
+        naiveconf.validate_domain(data.get("domain"))
+        tcp_ports = xc.used_ports(cfg)
+        default_port = 443 if 443 not in tcp_ports else 8443
+        while default_port in tcp_ports:
+            default_port += 1
+        port = opts.get("port")
+        if port is None:
+            port = int(util.prompt("NaiveProxy HTTPS port", str(default_port)))
+        if not 1 <= port <= 65535 or port in (80, 8080, 8081):
+            util.die("NaiveProxy needs a TCP port in 1–65535 other than 80, 8080 or 8081")
+        if port in tcp_ports:
+            util.die(f"port {port}/tcp is already used by {_port_owner(cfg, port)}")
+        socks_port = 10808
+        while socks_port in used or socks_port == port:
+            socks_port += 1
+        ib.update(port=port, socks_port=socks_port, password=util.token(24))
     else:
         util.die(f"unknown inbound type {itype!r}")
     return ib
@@ -186,6 +209,8 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
     elif itype == "turnable":
         data["turnable"] = {k: ib.get(k) for k in (
             "tag", "port", "call_id", "local_port", "turnable_uuid", "peers")}
+    elif itype == "naive":
+        data["naive"] = {k: ib[k] for k in ("tag", "port", "socks_port", "password")}
     util.ok(f"added inbound {ib['tag']} ({itype})")
     return True
 
@@ -219,7 +244,7 @@ def remove_inbound(data: dict, cfg: dict, tag: str) -> bool:
                     fbs.remove(f)
     cfg["inbounds"] = [x for x in xc.inbounds(cfg) if x is not ib]
     data["owned"]["inbounds"].pop(tag, None)
-    for name in ("hysteria2", "turnable"):
+    for name in st.SERVICES:
         if (data.get(name) or {}).get("tag") == tag:
             data[name] = None
     util.ok(f"removed inbound {tag}")
@@ -500,6 +525,7 @@ _INBOUND_CHOICES = [
     ("vmess-ws", "VMess WebSocket (fallback on :443, legacy)"),
     ("shadowsocks", "Shadowsocks"),
     ("hysteria2", "Hysteria2 (via local SOCKS5 -> Xray)"),
+    ("naive", "NaiveProxy (HTTPS via Xray, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),
 ]
 

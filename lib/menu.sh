@@ -51,6 +51,7 @@ menu_status() {
     _svc_line xray xray.service
     _svc_line hysteria2 "$HY2_SERVICE.service"
     _svc_line turnable "$TURNABLE_SERVICE.service"
+    _svc_line NaiveProxy "$NAIVE_SERVICE.service"
     _svc_line nginx nginx.service
     _svc_line tor tor.service
     if command -v docker >/dev/null 2>&1 \
@@ -91,7 +92,7 @@ main_menu() {
         ui_opt 8 "config.json"
         ui_group "Maintenance"
         ui_opt 9 "Firewall" "open ports / lockdown (optional)"
-        ui_opt 10 "Updates" "xvei / xray / hysteria2 / geo data"
+        ui_opt 10 "Updates" "xvei / xray / hysteria2 / turnable / naive / geo data"
         ui_opt 11 "Backups" "view / compare / roll back / back up now"
         ui_opt 12 "Uninstall xvei"
         ui_back Exit

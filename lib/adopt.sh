@@ -62,6 +62,7 @@ remove_adopted() {
     log "this Xray setup was adopted: removing only what xvei added"
     xvei_owns hysteria2 && hy2_remove_pkg
     turnable_down
+    naive_down || return 1
     warp_down
     tor_down
     nginx_teardown

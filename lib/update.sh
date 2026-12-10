@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# `xvei check-updates`: compare the installed xvei / xray / hysteria2 / geo
+# `xvei check-updates`: compare the installed xvei / xray / external services / geo
 # data with the latest upstream versions and offer to update what is behind.
 #
 #   xvei      - installed commit (.commit, or HEAD of a git clone) vs branch head
@@ -83,13 +83,18 @@ _check_hy2() {
 
 _check_turnable() {
     [ -x "$TURNABLE_BIN" ] || return 0
-    local cur latest st
+    local cur latest
     cur="$(cat "$TURNABLE_DIR/.version" 2>/dev/null)"
-    latest="$(_gh_latest_tag TheAirBlow/Turnable)"
-    if [ -z "$latest" ]; then st="unknown"
-    elif _ver_lt "$cur" "$latest"; then st="newer release not reviewed yet (pinned by xvei)"
-    else st="up to date"; fi
-    _upd_row turnable "$cur" "$latest" "$st"
+    latest="$(_gh_latest_tag "$TURNABLE_REPO")"
+    _upd_cmp turnable "${cur#v}" "${latest#v}"
+}
+
+_check_naive() {
+    [ -x "$NAIVE_BIN" ] || return 0
+    local cur latest
+    cur="$(cat "$NAIVE_DIR/.version" 2>/dev/null)"
+    latest="$(_gh_latest_tag "$NAIVE_REPO")"
+    _upd_cmp naive "${cur#v}" "${latest#v}"
 }
 
 _geo_file() {
@@ -133,11 +138,13 @@ _update_hy2() {
 }
 
 _apply_updates() {
-    local c
+    local c rc=0
     for c in "${_UPD[@]}"; do
         case "$c" in
             xray)      _update_xray ;;
             hysteria2) _update_hy2 ;;
+            turnable)  turnable_install && systemctl try-restart "$TURNABLE_SERVICE" || rc=1 ;;
+            naive)     naive_install update && systemctl try-restart "$NAIVE_SERVICE" || rc=1 ;;
             geo)       xray_update_geo && xray_restart && ok "geo data updated" ;;
         esac
     done
@@ -145,8 +152,9 @@ _apply_updates() {
     if [[ " ${_UPD[*]} " == *" xvei "* ]]; then
         self_update
         ok "run xvei again to use the new version"
-        exit 0
+        exit "$rc"
     fi
+    return "$rc"
 }
 
 check_updates() {
@@ -159,6 +167,7 @@ check_updates() {
     _check_xray
     _check_hy2
     _check_turnable
+    _check_naive
     local geo_tag; geo_tag="$(_gh_latest_tag "$GEO_REPO")"
     _check_geo geoip.dat "$geo_tag"
     _check_geo geosite.dat "$geo_tag"

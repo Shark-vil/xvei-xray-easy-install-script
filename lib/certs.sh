@@ -17,12 +17,23 @@ cert_issue() {
     else
         ensure_bin certbot
         log "requesting Let's Encrypt certificate for $domain"
+        local nginx_was_active=0 xray_was_active=0 issued=0
+        systemctl is-active --quiet nginx && nginx_was_active=1
+        systemctl is-active --quiet xray && xray_was_active=1
         systemctl stop nginx 2>/dev/null || true
         systemctl stop xray 2>/dev/null || true
         if certbot certonly --standalone --non-interactive --agree-tos \
             --email "$email" -d "$domain"; then
+            issued=1
+        fi
+        [ "$nginx_was_active" = 0 ] || systemctl start nginx
+        [ "$xray_was_active" = 0 ] || systemctl start xray
+        if [ "$issued" = 1 ]; then
             py set-meta --cert-mode letsencrypt \
                 --cert-fullchain "$fullchain" --cert-privkey "$privkey" >/dev/null
+        elif [ "${1:-}" = trusted ]; then
+            err "NaiveProxy requires a trusted certificate. Check the DNS records and TCP port 80, then run xvei apply."
+            return 1
         else
             warn "certbot failed; falling back to a self-signed certificate"
             cert_selfsigned "$domain"
@@ -89,7 +100,7 @@ _cert_install_deploy_hook() {
     cat > "$dir/xvei-restart.sh" <<EOF
 #!/bin/sh
 # Installed by xvei: after a Let's Encrypt renewal, refresh services that
-# hold the certificate open (xray, nginx, hysteria2).
+# hold the certificate open (xray, nginx, hysteria2, NaiveProxy).
 exec "$bin" _renew-hook
 EOF
     chmod +x "$dir/xvei-restart.sh"
@@ -148,6 +159,7 @@ $hy2
 systemctl restart xray.service 2>/dev/null || true
 systemctl is-active --quiet nginx && systemctl restart nginx.service
 systemctl is-enabled --quiet $HY2_SERVICE 2>/dev/null && systemctl restart $HY2_SERVICE
+systemctl is-active --quiet $NAIVE_SERVICE 2>/dev/null && systemctl restart $NAIVE_SERVICE
 exit 0
 EOF
     chmod +x /etc/letsencrypt/renewal-hooks/deploy/restart-xray.sh
@@ -184,5 +196,7 @@ cert_renew_hook_run() {
     command -v nginx >/dev/null 2>&1 && systemctl restart nginx.service 2>/dev/null || true
     systemctl is-enabled "$HY2_SERVICE" >/dev/null 2>&1 \
         && systemctl restart "$HY2_SERVICE" 2>/dev/null || true
+    systemctl is-active --quiet "$NAIVE_SERVICE" 2>/dev/null \
+        && systemctl restart "$NAIVE_SERVICE" || true
     check_service xray || true
 }

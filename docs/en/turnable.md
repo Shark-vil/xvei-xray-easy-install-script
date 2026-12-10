@@ -18,8 +18,9 @@ You need a UDP port (default `56000`) and a link to any public call:
 xvei add-inbound turnable --dest 'https://vk.com/call/join/CALL_ID'
 ```
 
-xvei installs Turnable 0.7.1 (checked by sha256). It is not updated
-automatically; `xvei check-updates` shows when a new version is out.
+xvei checks the latest stable Turnable release on `xvei apply` and verifies
+the downloaded file against its SHA-256 on GitHub. You can also update a
+running server via `xvei check-updates`.
 
 ## Connect
 
@@ -39,5 +40,4 @@ transport, which older clients do not know. After xvei updates Turnable, take
 the `turnable://` link from `xvei links` again.
 
 If the service asks for a captcha, the Turnable client prints a local address where you
-can solve it in a browser. If the newest client does not connect, use version
-0.7.1.
+can solve it in a browser.

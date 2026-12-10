@@ -12,6 +12,7 @@ at once.
 | `vless-xhttp-tls` | yes | ✅ recommended | like `vless-tls`, web-request-shaped traffic; works through a CDN |
 | `vless-ws` | yes | 🟡 situational | WebSocket; for CDNs that only pass WebSocket |
 | `hysteria2` | optional | 🟡 situational | fast on poor connections; some networks slow down or block UDP |
+| `naive` | yes | 🟡 situational | [NaïveProxy](#naiveproxy) over HTTPS and HTTP/2 |
 | `trojan-tcp`, `trojan-ws` | yes | 🟠 legacy | deprecated in Xray; only for clients without VLESS |
 | `vmess-ws` | yes | 🟠 legacy | deprecated in Xray; the server clock must be accurate (±120 s) |
 | `shadowsocks` | no | 🔴 basic | simple and light; fewer features |
@@ -29,7 +30,7 @@ automatically). Each gets a random secret path; anything else that reaches the
 port, such as a browser, gets the website.
 [How it works](architecture.md#one-port-443-for-many-inbounds)
 
-`hysteria2` and `turnable` are separate programs; they hand their traffic to
+`hysteria2`, `turnable` and `naive` are separate programs; they hand their traffic to
 Xray, so routing rules apply to them too.
 
 ## Add or remove
@@ -41,3 +42,24 @@ xvei remove-inbound ss
 ```
 
 Or in the menu: `xvei` → `1) Inbounds`.
+
+## NaïveProxy { #naiveproxy }
+
+Use a Linux amd64 server, a domain pointing to it, and an open `80/tcp` for
+Let's Encrypt issuance and renewal. Select **NaiveProxy** in the install
+wizard or the **Inbounds** menu. The installer asks for a domain if needed and
+suggests `443/tcp`, or a port starting at `8443/tcp` if Xray already uses
+`443/tcp`. You can also set a port manually.
+
+```bash
+xvei add-inbound naive --port 8443
+xvei links naive
+xvei qr naive
+xvei client-config naive
+```
+
+Import the `naive+https://` share link into a compatible app. The last command
+prints JSON for the [official NaïveProxy client](https://github.com/klzgrad/naiveproxy/releases/latest), which opens a SOCKS5 proxy on `127.0.0.1:1080`.
+Browser requests to the NaïveProxy address show the [xvei site](site.md).
+Update the Caddy server via `xvei check-updates`. View its logs with
+`journalctl -u xvei-naive -n 50`.

@@ -4,7 +4,7 @@ config.json is the source of truth for everything Xray runs (see
 xrayconf.py). This file only keeps the domain, e-mail, server IP and
 certificate, the camouflage site, which inbounds and services xvei created
 itself (so it never tears down someone else's nginx, WARP or Hysteria2), and
-the parameters of Hysteria2 and Turnable, which run from their own configs.
+the parameters of Hysteria2, Turnable and NaiveProxy, which run from their own configs.
 """
 from __future__ import annotations
 
@@ -28,7 +28,9 @@ INBOUND_TYPES = (
     "shadowsocks",
     "hysteria2",
     "turnable",
+    "naive",
 )
+SERVICES = ("hysteria2", "turnable", "naive")
 
 # inbounds that live behind the :443 TLS inbound's fallbacks (no port of their own)
 FALLBACK_TYPES = ("vless-ws", "trojan-tcp", "trojan-ws", "vmess-ws")
@@ -64,6 +66,8 @@ def blank_state() -> dict:
         # {"tag", "port", "call_id", "local_port", "turnable_uuid", "peers",
         #  "priv_key", "pub_key"}
         "turnable": None,
+        # {"tag", "port", "socks_port", "password"}
+        "naive": None,
         # display names from the share links outbounds were added from
         "outbound_names": {},
         # how many backups of config.json + state to keep (0: automatic off)
@@ -138,7 +142,7 @@ def owned_present(data: dict, cfg: dict) -> dict[str, str]:
 
 
 def service(data: dict, cfg: dict, name: str) -> dict | None:
-    """The Hysteria2 / Turnable record, if its Xray inbound is still there."""
+    """The service record, if its Xray inbound is still there."""
     rec = data.get(name)
     return rec if rec and xc.find_inbound(cfg, rec.get("tag", "")) else None
 
@@ -170,6 +174,8 @@ def needs(data: dict, cfg: dict) -> list[str]:
         out.append("cert")
     if service(data, cfg, "turnable"):
         out.append("turnable")
+    if service(data, cfg, "naive"):
+        out.extend(("naive", "cert"))
     if service(data, cfg, "hysteria2"):
         out.append("hysteria2")
         if data["domain"]:
@@ -195,9 +201,10 @@ def public_ports(data: dict, cfg: dict) -> list[str]:
         if ib.get("protocol") == "shadowsocks" or (
                 ib.get("protocol") == "socks" and settings.get("udp")):
             out.append(f"{port}/udp")
-    for name in ("hysteria2", "turnable"):
+    for name in SERVICES:
         rec = service(data, cfg, name)
         if rec and rec.get("port"):
-            out.append(f"{rec['port']}/udp")
+            protocol = "tcp" if name == "naive" else "udp"
+            out.append(f"{rec['port']}/{protocol}")
     seen: set[str] = set()
     return [x for x in out if not (x in seen or seen.add(x))]

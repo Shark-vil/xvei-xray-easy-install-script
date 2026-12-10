@@ -18,11 +18,11 @@ xvei add-inbound <тип> [--port N] [--dest САЙТ] [--method ШИФР] [--ta
 xvei remove-inbound <tag>
 xvei links [tag]                все клиентские ссылки
 xvei qr <tag> [клиент]          QR-код (клиент: имя или номер)
-xvei client-config <tag>        полный конфиг Xray для клиентского приложения
+xvei client-config <tag>        конфиг клиента Xray или NaiveProxy
 ```
 
 Типы: `vless-tls`, `vless-ws`, `vless-xhttp-reality`, `vless-xhttp-tls`,
-`trojan-tcp`, `trojan-ws`, `vmess-ws`, `shadowsocks`, `hysteria2`, `turnable` —
+`trojan-tcp`, `trojan-ws`, `vmess-ws`, `shadowsocks`, `hysteria2`, `turnable`, `naive` —
 см. [inbounds](inbounds.md).
 
 ## Outbounds и маршрутизация

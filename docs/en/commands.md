@@ -18,11 +18,11 @@ xvei add-inbound <type> [--port N] [--dest SITE] [--method CIPHER] [--tag T]
 xvei remove-inbound <tag>
 xvei links [tag]                all client links
 xvei qr <tag> [client]          QR code (client: name or number)
-xvei client-config <tag>        full Xray config for a client app
+xvei client-config <tag>        Xray or NaiveProxy client config
 ```
 
 Types: `vless-tls`, `vless-ws`, `vless-xhttp-reality`, `vless-xhttp-tls`,
-`trojan-tcp`, `trojan-ws`, `vmess-ws`, `shadowsocks`, `hysteria2`, `turnable` —
+`trojan-tcp`, `trojan-ws`, `vmess-ws`, `shadowsocks`, `hysteria2`, `turnable`, `naive` —
 see [inbounds](inbounds.md).
 
 ## Outbounds and routing

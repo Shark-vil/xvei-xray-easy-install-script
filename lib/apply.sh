@@ -9,8 +9,11 @@ apply_all() {
     require_root
     state_exists || die "not installed yet (no $XVEI_STATE); run: xvei install"
 
-    local needs; needs="$(py needs)"
+    local needs; needs="$(py needs)" || return 1
     [ -n "$needs" ] && log "needs: $needs"
+    if [[ " $needs " == *" naive "* ]]; then
+        naive_install || return 1
+    fi
 
     # 0. an active firewall would silently break certbot (:80) and clients;
     #    offer to open what is missing (additive only, never enables one)
@@ -20,19 +23,34 @@ apply_all() {
     #    cert_issue may stop nginx/xray for a standalone challenge; nginx_setup
     #    then rewrites the fallback vhost and brings nginx back up.
     if [[ " $needs " == *" cert "* ]]; then
-        cert_issue || die "cannot prepare certificates"
+        local strict=""
+        [[ " $needs " == *" naive "* ]] && strict=trusted
+        cert_issue "$strict" || die "cannot prepare certificates"
         # a self-signed fallback or another domain moves the certificate
         local cert_rc=0
         py sync-cert >/dev/null || cert_rc=$?
         [ "$cert_rc" = 0 ] || [ "$cert_rc" = 2 ] || die "cannot sync certificate paths"
-        nginx_setup
+        nginx_setup || return 1
     fi
 
     if [[ " $needs " == *" warp "* ]]; then warp_up; else warp_down; fi
     if [[ " $needs " == *" tor "*  ]]; then tor_up;  else tor_down;  fi
     if [[ " $needs " == *" turnable "* ]]; then
-        turnable_install
+        if ! turnable_install; then
+            [ -x "$TURNABLE_BIN" ] || die "cannot install Turnable"
+            warn "using the installed Turnable binary"
+        fi
         turnable_ensure_keys
+    fi
+
+    local hnew="$XRAY_DIR/.xvei-hy2.new.yaml" tnew="$XRAY_DIR/.xvei-turnable.new.json"
+    local nnew="$XRAY_DIR/.xvei-naive.new.Caddyfile"
+    rm -f "$hnew" "$tnew" "$nnew"
+    py build --hy2-out "$hnew" --turnable-out "$tnew" --naive-out "$nnew" >/dev/null \
+        || die "config generation failed"
+    if [ -s "$nnew" ] && ! naive_prepare "$nnew"; then
+        rm -f "$hnew" "$tnew" "$nnew"
+        return 1
     fi
 
     # 2. the staged config.json: validate before touching the live one
@@ -40,7 +58,7 @@ apply_all() {
         xray_installed || die "xray is not installed"
         if ! xray_test "$XRAY_PENDING"; then
             err "the changed config failed validation; $XRAY_CONFIG was not touched"
-            rm -f "$XRAY_PENDING" "$XRAY_PENDING.bak"
+            rm -f "$XRAY_PENDING" "$XRAY_PENDING.bak" "$hnew" "$tnew" "$nnew"
             # the change also updated the xvei state; take that back too
             [ -f "$XVEI_STATE.bak" ] && cp -f "$XVEI_STATE.bak" "$XVEI_STATE"
             return 1
@@ -64,17 +82,18 @@ apply_all() {
             warn "xray did not come up; rolling back to the previous config"
             [ -f "$XRAY_CONFIG.bak" ] && cp -f "$XRAY_CONFIG.bak" "$XRAY_CONFIG"
             xray_restart
+            rm -f "$hnew" "$tnew" "$nnew"
             return 1
         fi
     fi
 
-    # 3. Hysteria2 / Turnable run from their own configs
-    local hnew="$XRAY_DIR/.xvei-hy2.new.yaml" tnew="$XRAY_DIR/.xvei-turnable.new.json"
-    rm -f "$hnew" "$tnew"
-    py build --hy2-out "$hnew" --turnable-out "$tnew" >/dev/null || die "config generation failed"
+    # 3. External services run from their own configs
+    local service_rc=0
     if [ -s "$hnew" ]; then hy2_apply "$hnew"; else hy2_apply ""; fi
-    if [ -s "$tnew" ]; then turnable_apply "$tnew"; else turnable_apply ""; fi
-    rm -f "$hnew" "$tnew"
+    turnable_apply "$tnew" || service_rc=1
+    if [ -s "$nnew" ]; then naive_apply "$nnew" || service_rc=1
+    else naive_down || service_rc=1; fi
+    rm -f "$hnew" "$tnew" "$nnew"
 
     # 4. nginx only matters while xvei has a TLS inbound
     case " $needs " in
@@ -85,5 +104,6 @@ apply_all() {
     # 5. server IP for the client links (REALITY / no domain)
     py set-meta --server-ip "$(server_ip)" >/dev/null 2>&1 || true
 
+    [ "$service_rc" -eq 0 ] || return 1
     ok "applied. Xray config: $XRAY_CONFIG"
 }
