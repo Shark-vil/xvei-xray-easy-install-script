@@ -118,6 +118,7 @@ xvei - a simple Xray server setup manager
   xvei install             guided first-time setup
   xvei edit                interactive menu
   xvei apply               regenerate + validate + restart from the current state
+  xvei repair              repair Xray config and Let's Encrypt file access
 
   xvei add-inbound  <type> [--port N] [--dest SNI] [--method M] [--mode xray|native]
        types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls vless-xdns
@@ -181,6 +182,7 @@ case "$cmd" in
     ""|edit|menu)        main_menu ;;
     install)             wizard_install ;;
     apply)               apply_all ;;
+    repair)              xray_repair ;;
     add-inbound)         _apply_after add-inbound "$@" ;;
     remove-inbound)      _apply_after remove-inbound "$@" ;;
     inbound-mode)        _apply_after inbound-mode "$@" ;;

@@ -40,14 +40,7 @@ cert_issue() {
         fi
     fi
     if [ "$(state_get cert.mode)" = letsencrypt ]; then
-        groupadd -f xraycert || die "cannot create xraycert group"
-        if systemctl cat xray.service >/dev/null 2>&1; then
-            mkdir -p /etc/systemd/system/xray.service.d || die "cannot create Xray drop-in directory"
-            printf '[Service]\nSupplementaryGroups=xraycert\n' \
-                > /etc/systemd/system/xray.service.d/20-xvei-certificates.conf \
-                || die "cannot write Xray certificate drop-in"
-            systemctl daemon-reload || die "cannot reload systemd"
-        fi
+        xray_access_group || die "cannot configure the Xray service group"
         _cert_copy_xray "/etc/letsencrypt/live/$domain" || die "cannot copy Xray certificates"
         py set-meta --cert-fullchain /etc/xray/certs/fullchain.pem \
             --cert-privkey /etc/xray/certs/privkey.pem >/dev/null \
@@ -60,6 +53,7 @@ cert_issue() {
 # Keep Certbot's private directories untouched; only Xray gets group access.
 _cert_copy_xray() {
     local src="$1" dst=/etc/xray/certs
+    [ -f "$src/fullchain.pem" ] && [ -f "$src/privkey.pem" ] || return 1
     install -d -m 750 -o root -g xraycert "$dst" &&
         install -m 640 -o root -g xraycert "$src/fullchain.pem" "$dst/fullchain.pem" &&
         install -m 640 -o root -g xraycert "$src/privkey.pem" "$dst/privkey.pem"

@@ -29,6 +29,7 @@ Substitute your actual domains, addresses and credentials in the examples.
 | `xvei`, `xvei edit`, `xvei menu` | Opens the interactive menu. If XVEI is not set up, offers installation or adoption of an existing Xray configuration. |
 | `xvei install` | Runs the setup wizard. On the first run with a compatible Xray setup, adopts it so you can add connections from the menu or CLI. |
 | `xvei apply` | Applies saved settings, checks the configuration and starts or restarts services as needed. Use it after fixing DNS or ports if the first start failed. |
+| `xvei repair` | Repairs Xray's access to its config and Let's Encrypt certificate, validates the config and restarts Xray. |
 | `xvei help`, `xvei -h`, `xvei --help` | Displays short help. |
 
 ### `set-meta` { #set-meta }

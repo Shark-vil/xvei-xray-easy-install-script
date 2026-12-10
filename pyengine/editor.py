@@ -471,7 +471,7 @@ def rule_add(data: dict, cfg: dict, target: str, matchers: list[str]) -> bool:
     for m in matchers:
         changed |= routing.add_matcher(cfg, tag, m)
     if changed:
-        util.ok(f"{', '.join(matchers)} -> {tag}")
+        util.log(f"staged: {', '.join(matchers)} -> {tag}")
     return changed
 
 

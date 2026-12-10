@@ -2,6 +2,19 @@
 # Xray-core install / removal / validation / geo data.
 
 XRAY_INSTALL_URL="https://github.com/XTLS/Xray-install/raw/main/install-release.sh"
+XRAY_ACCESS_UNIT=/etc/systemd/system/xray.service.d/20-xvei-certificates.conf
+
+xray_access_group() {
+    groupadd -f xraycert || return 1
+    systemctl cat xray.service >/dev/null 2>&1 || return 0
+    if [ ! -f "$XRAY_ACCESS_UNIT" ]; then
+        mkdir -p "$(dirname "$XRAY_ACCESS_UNIT")" &&
+        printf '[Service]\nSupplementaryGroups=xraycert\n' > "$XRAY_ACCESS_UNIT" &&
+            systemctl daemon-reload
+    elif [ "${1:-}" = repair ]; then
+        systemctl daemon-reload
+    fi
+}
 
 xray_installed() { command -v xray >/dev/null 2>&1; }
 
@@ -56,6 +69,6 @@ show_config() {
 }
 
 xray_restart() {
-    systemctl restart xray.service
+    systemctl restart xray.service || return 1
     systemctl enable xray.service >/dev/null 2>&1 || true
 }

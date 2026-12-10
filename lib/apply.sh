@@ -5,6 +5,76 @@
 
 XRAY_PENDING="$XRAY_DIR/.xvei-config.new.json"
 
+xray_repair() (
+    require_root
+    [ -f "$XRAY_CONFIG" ] || die "no Xray config at $XRAY_CONFIG"
+    systemctl cat xray.service >/dev/null 2>&1 || die "xray.service is not installed"
+    adopt_preflight
+
+    local work staged lineage domain rc=0
+    work="$(mktemp -d "$XRAY_DIR/.xvei-repair.XXXXXX")" || return 1
+    trap 'rm -f -- "$staged"; rmdir "$work"' EXIT
+    staged="$work/config.json"
+    lineage="$(py repair-cert "$staged")" || return 1
+    if [ -n "$lineage" ]; then
+        domain="$(state_get domain)"
+        [ -z "$domain" ] || [ "$domain" = "$lineage" ] ||
+            die "Xray uses Certbot lineage '$lineage', but xvei manages '$domain'"
+    fi
+    xray_access_group repair || die "cannot configure the Xray service group"
+    if [ -n "$lineage" ]; then
+        _cert_copy_xray "/etc/letsencrypt/live/$lineage" || die "cannot copy Xray certificates"
+    fi
+    xray_test "$staged" && xray_activate_config "$staged" repair || return 1
+    if [ -n "$lineage" ]; then
+        state_exists || py adopt >/dev/null || return 1
+        py set-meta --domain "$lineage" --cert-mode letsencrypt \
+            --cert-fullchain /etc/xray/certs/fullchain.pem \
+            --cert-privkey /etc/xray/certs/privkey.pem >/dev/null || rc=$?
+        [ "$rc" = 0 ] || [ "$rc" = 2 ] || die "cannot save repaired certificate paths"
+        _cert_install_deploy_hook "$lineage"
+        if command -v certbot >/dev/null 2>&1; then _cert_enable_renew_timer; fi
+    fi
+    ok "Xray access repaired"
+)
+
+# Keep the previous inode's access settings available until startup succeeds.
+xray_activate_config() {
+    local staged="$1" repair="${2:-}" rollback
+    if [ "$repair" = repair ] || { [ ! -e "$XRAY_CONFIG" ] && [ -f "$XRAY_ACCESS_UNIT" ]; }; then
+        chown root:xraycert "$staged" && chmod 640 "$staged" || return 1
+    elif [ -f "$XRAY_CONFIG" ]; then
+        cp --attributes-only --preserve=mode,ownership -- "$XRAY_CONFIG" "$staged" || return 1
+    fi
+
+    rollback="$(mktemp -d "$XRAY_DIR/.xvei-rollback.XXXXXX")" || return 1
+    if [ -f "$XRAY_CONFIG" ] && ! cp -a -- "$XRAY_CONFIG" "$rollback/config.json"; then
+        rmdir "$rollback"
+        return 1
+    fi
+    if ! mv -fT -- "$staged" "$XRAY_CONFIG"; then
+        rm -f -- "$rollback/config.json"
+        rmdir "$rollback"
+        return 1
+    fi
+    # Type=simple can report a successful restart before Xray reads its config.
+    if xray_restart && sleep 1 && check_service xray; then
+        rm -f -- "$rollback/config.json"
+        rmdir "$rollback"
+        return 0
+    fi
+    warn "xray did not come up; rolling back to the previous config"
+    if [ -e "$rollback/config.json" ] || [ -L "$rollback/config.json" ]; then
+        mv -fT -- "$rollback/config.json" "$XRAY_CONFIG" ||
+            { err "rollback failed; previous config saved at $rollback/config.json"; return 1; }
+        xray_restart || true
+    else
+        rm -f -- "$XRAY_CONFIG"
+    fi
+    rmdir "$rollback"
+    return 1
+}
+
 apply_all() {
     require_root
     state_exists || die "not installed yet (no $XVEI_STATE); run: xvei install"
@@ -72,22 +142,11 @@ apply_all() {
             cp -p "$XRAY_CONFIG" "$XRAY_CONFIG.xvei-orig"
             log "original config saved as $XRAY_CONFIG.xvei-orig"
         fi
-        [ -f "$XRAY_CONFIG" ] && cp -f "$XRAY_CONFIG" "$XRAY_CONFIG.bak"
-        mv "$XRAY_PENDING" "$XRAY_CONFIG"
-        rm -f "$XRAY_PENDING.bak"
-        chmod 600 "$XRAY_CONFIG"
-        if [ "$(state_get cert.fullchain)" = /etc/xray/certs/fullchain.pem ]; then
-            chgrp xraycert "$XRAY_CONFIG" && chmod 640 "$XRAY_CONFIG" \
-                || die "cannot grant Xray access to its config"
-        fi
-        xray_restart
-        if ! check_service xray; then
-            warn "xray did not come up; rolling back to the previous config"
-            [ -f "$XRAY_CONFIG.bak" ] && cp -f "$XRAY_CONFIG.bak" "$XRAY_CONFIG"
-            xray_restart
-            rm -f "$hnew" "$tnew" "$nnew"
+        if ! xray_activate_config "$XRAY_PENDING"; then
+            rm -f "$XRAY_PENDING" "$XRAY_PENDING.bak" "$hnew" "$tnew" "$nnew"
             return 1
         fi
+        rm -f "$XRAY_PENDING.bak"
     fi
 
     # 3. External services run from their own configs

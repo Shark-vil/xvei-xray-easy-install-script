@@ -7,6 +7,8 @@ trap 'rm -rf "$tmp"' EXIT
 export TEST_ROOT="$tmp"
 sed "s|/etc/|$tmp/etc/|g; s|/usr/local/bin/xvei|$tmp/xvei|g" lib/certs.sh > "$tmp/certs.sh"
 source "$tmp/certs.sh"
+sed "s|/etc/|$tmp/etc/|g" lib/xray.sh > "$tmp/xray.sh"
+source "$tmp/xray.sh"
 HY2_CONFIG="$tmp/no-hysteria"
 HY2_SERVICE=hysteria-server
 NAIVE_SERVICE=xvei-naive

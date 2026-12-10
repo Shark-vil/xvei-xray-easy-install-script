@@ -1,12 +1,13 @@
 # Troubleshooting
 
-## Let's Encrypt: permission denied
+## Xray cannot read its config or certificate
 
-Run `xvei apply` after updating xvei. For managed TLS inbounds, xvei copies
-the certificate and key to `/etc/xray/certs` (directory `750`, files `640`,
-owner `root:xraycert`) and grants Xray the supplementary group through systemd.
-Certbot's files and permissions stay unchanged. The renewal hook refreshes
-the copies before restarting services, including after `xvei remove`.
+After updating xvei, run `xvei repair` as root. It grants the Xray service
+group access to `config.json` (mode `0640`), validates the config, and restarts
+Xray. If the config references a single Certbot lineage with a matching
+`fullchain.pem` and `privkey.pem`, it switches Xray to private copies in
+`/etc/xray/certs`. The Certbot deploy hook refreshes the copies after renewal.
+If `xvei rule add` rolled back, rerun it after the repair.
 If you customized file access in systemd, check `InaccessiblePaths` and
 other file access settings.
 

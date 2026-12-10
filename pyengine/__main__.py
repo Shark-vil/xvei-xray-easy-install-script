@@ -120,6 +120,39 @@ def cmd_sync_cert(_a) -> int:
     return 2
 
 
+def cmd_repair_cert(a) -> int:
+    """Stage a copy of the live config with legacy Certbot paths migrated."""
+    cfg = _cfg()
+    lineage = None
+    for inbound in xc.inbounds(cfg):
+        tls = (inbound.get("streamSettings") or {}).get("tlsSettings") or {}
+        for cert in tls.get("certificates") or []:
+            chain, key = cert.get("certificateFile"), cert.get("keyFile")
+            prefix = "/etc/letsencrypt/live/"
+            if not any(isinstance(p, str) and p.startswith(prefix) for p in (chain, key)):
+                continue
+            match = re.fullmatch(re.escape(prefix) + r"([a-zA-Z0-9][a-zA-Z0-9._-]*)/fullchain\.pem",
+                                 chain if isinstance(chain, str) else "")
+            if not match or key != f"{prefix}{match[1]}/privkey.pem":
+                util.die("repair requires a matching Certbot fullchain.pem and privkey.pem")
+            if lineage and lineage != match[1]:
+                util.die("repair supports one Let's Encrypt lineage per Xray config")
+            lineage = match[1]
+            cert["certificateFile"] = "/etc/xray/certs/fullchain.pem"
+            cert["keyFile"] = "/etc/xray/certs/privkey.pem"
+
+    with open(a.staged, "w", encoding="utf-8") as fh:
+        if lineage:
+            json.dump(cfg, fh, indent=2, ensure_ascii=False)
+            fh.write("\n")
+        else:
+            with open(xc.config_path(), encoding="utf-8") as live:
+                fh.write(live.read())
+    if lineage:
+        print(lineage)
+    return 0
+
+
 def cmd_turnable_info(a) -> int:
     """Print requested fields of xvei's Turnable, space separated."""
     data = _load()
@@ -594,6 +627,9 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(fn=cmd_build)
 
     sub.add_parser("sync-cert").set_defaults(fn=cmd_sync_cert)
+    repair = sub.add_parser("repair-cert")
+    repair.add_argument("staged")
+    repair.set_defaults(fn=cmd_repair_cert)
 
     def run_monitor(a):
         import monitor
