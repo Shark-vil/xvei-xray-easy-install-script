@@ -10,6 +10,8 @@
 | NaïveProxy | Совместимое приложение или [клиент NaïveProxy](https://github.com/klzgrad/naiveproxy/releases/latest) | `naive+https://` или [JSON](inbounds.md#naiveproxy) |
 | Turnable | [Клиент Turnable](https://github.com/TheAirBlow/Turnable/releases/latest) и приложение с SOCKS5 либо VLESS по выбранному режиму | [Команду запуска и настройки для вашего режима](turnable.md) |
 | XDNS | [Throne](https://throneproj.github.io/ru/advanced/dns_tunnels/#xdns) или совместимый Xray CLI | `vless://` с XDNS или [JSON](inbounds.md#xdns) |
+| AmneziaWG 3.1 | AmneziaVPN или другой клиент с поддержкой 3.1 | [Ссылку `vpn://`, QR-код или `.conf`](vpn.md#amneziawg-31) |
+| WireGuard через WSS | WireGuard и `wstunnel` | [Файл `.conf` и команду запуска `wstunnel`](vpn.md#wireguard-wss) |
 
 Устанавливайте клиенты с официальных страниц. Ссылки, QR-коды и JSON
 содержат данные доступа к серверу.

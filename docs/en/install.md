@@ -1,5 +1,9 @@
 # Installation
 
+The wizard can also install [AmneziaWG 3.1 and WireGuard over WSS](vpn.md).
+They require a running Docker Engine. On an existing XVEI setup, use the
+**VPN** menu or `xvei vpn enable`.
+
 ## Supported systems
 
 | system | status |

@@ -48,6 +48,10 @@ cd xvei-xray-easy-install-script
 bash xvei.sh install
 ```
 
+В мастере есть два дополнительных VPN, [AmneziaWG 3.1 и WireGuard через WSS](vpn.md).
+Для них нужен запущенный Docker Engine на сервере. Добавить их к существующей
+установке можно в меню **VPN** или через `xvei vpn enable`.
+
 ## Сервер с уже установленным Xray
 
 Если на сервере уже есть Xray с `/usr/local/etc/xray/config.json`,

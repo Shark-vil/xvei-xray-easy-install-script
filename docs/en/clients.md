@@ -1,5 +1,7 @@
 # Clients
 
+For standalone AmneziaWG 3.1 and WireGuard over WSS, see [VPN client setup](vpn.md).
+
 Install the client on your phone or computer. Match the app to the
 [connection configured on your server](inbounds.md).
 

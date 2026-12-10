@@ -79,6 +79,7 @@ plugins:
             Maintenance: Обслуживание
             Troubleshooting: Решение проблем
             Clients: Клиенты
+            AmneziaWG and WireGuard over WSS: AmneziaWG и WireGuard через WSS
 
 # top-level entries become the tabs
 nav:
@@ -87,6 +88,7 @@ nav:
       - Getting started: getting-started.md
       - Installation: install.md
       - Clients: clients.md
+      - AmneziaWG and WireGuard over WSS: vpn.md
   - Configuration:
       - Connection types: inbounds.md
       - Turnable: turnable.md
