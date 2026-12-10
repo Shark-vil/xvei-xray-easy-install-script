@@ -8,6 +8,8 @@ the website on your domain, backups and updates.
 
 Connection guides: [English](docs/en/inbounds.md) · [Русский](docs/ru/inbounds.md)
 
+Command reference: [English](https://shark-vil.github.io/xray_easy_install_script/commands/) · [Русский](https://shark-vil.github.io/xray_easy_install_script/ru/commands/)
+
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
 ```

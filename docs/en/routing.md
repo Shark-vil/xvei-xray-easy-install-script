@@ -4,6 +4,8 @@ An **outbound** is where traffic leaves the server to: `direct` (straight to
 the internet), `block` (dropped), or a second hop — WARP, TOR or another server.
 **Routing rules** decide which traffic goes where.
 
+[All routing command arguments](commands.md#routing)
+
 ## Second hop: WARP, TOR, your own server
 
 A second hop hides the server's IP from the sites you open.

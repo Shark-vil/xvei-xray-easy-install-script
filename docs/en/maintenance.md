@@ -1,5 +1,7 @@
 # Maintenance
 
+[Maintenance commands and their arguments](commands.md#maintenance)
+
 ## Backups and rollback
 
 Before every change through xvei, the current `config.json` (comments

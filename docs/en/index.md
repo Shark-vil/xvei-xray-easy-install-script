@@ -45,6 +45,6 @@ Debian) or `dnf -y install curl tar` (CentOS). Step by step:
 | install and connect a phone | [Getting started](getting-started.md) |
 | choose and set up a connection | [Connection types](inbounds.md) |
 | send some sites through another server | [Routing](routing.md) |
-| look up a command | [Commands](commands.md) |
+| look up arguments, defaults and examples | [Commands and arguments](commands.md) |
 | roll back a change, update, uninstall | [Maintenance](maintenance.md) |
 | fix something | [Troubleshooting](troubleshooting.md) |

@@ -4,6 +4,8 @@ XVEI sets up the server on a Linux VPS. Install a [client app](clients.md)
 that supports the chosen protocol on your phone or computer. One VPS can
 serve several connection types.
 
+[All add-inbound arguments](commands.md#add-inbound)
+
 ## Choose a connection { #choose }
 
 | XVEI type | What you need | Default port | Tag |
