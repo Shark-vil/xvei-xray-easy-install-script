@@ -68,7 +68,7 @@ plugins:
             Reference: Справочник
             Getting started: Первая установка
             Installation: Установка
-            Inbounds: Inbounds
+            Connection types: Способы подключения
             Turnable: Turnable
             Outbounds and routing: Outbounds и маршрутизация
             Website: Сайт-заглушка
@@ -84,7 +84,7 @@ nav:
   - Guide:
       - Getting started: getting-started.md
       - Installation: install.md
-      - Inbounds: inbounds.md
+      - Connection types: inbounds.md
       - Turnable: turnable.md
       - Outbounds and routing: routing.md
       - Website: site.md

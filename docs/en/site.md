@@ -1,7 +1,7 @@
 # Website
 
-What a browser sees when it opens your domain. Only connection types with your
-own domain (`vless-tls`, `vless-xhttp-tls`) have one.
+This setting controls what a browser shows over HTTPS on your domain.
+Available with `vless-tls`, `vless-xhttp-tls` and NaïveProxy.
 
 | option | what the browser sees |
 |---|---|

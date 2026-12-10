@@ -1,11 +1,12 @@
 # XVEI — a simple Xray server setup manager
 
-Installs [Xray](https://github.com/XTLS/Xray-core) on a Linux server and lets
-you change its setup from a menu: connection types, WARP / TOR and other
-servers as a second hop, routing rules, the website on your domain, backups and
-rollback.
+Set up [Xray](https://github.com/XTLS/Xray-core) and standalone connection
+services on a Linux VPS. Use the menu or CLI to manage connections, routing,
+the website on your domain, backups and updates.
 
 📖 **Documentation:** <https://shark-vil.github.io/xray_easy_install_script/>
+
+Connection guides: [English](docs/en/inbounds.md) · [Русский](docs/ru/inbounds.md)
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install

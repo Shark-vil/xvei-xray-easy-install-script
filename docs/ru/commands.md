@@ -14,16 +14,18 @@ xvei set-meta --domain D --email E
 ## Inbounds и ссылки
 
 ```
-xvei add-inbound <тип> [--port N] [--dest САЙТ] [--method ШИФР] [--tag T]
+xvei add-inbound <тип> [--port N] [--dest АДРЕС] [--method ШИФР] [--tag T]
+xvei inbound-mode <tag> xray|native
 xvei remove-inbound <tag>
 xvei links [tag]                все клиентские ссылки
 xvei qr <tag> [клиент]          QR-код (клиент: имя или номер)
 xvei client-config <tag>        конфиг клиента Xray или NaiveProxy
 ```
 
-Типы: `vless-tls`, `vless-ws`, `vless-xhttp-reality`, `vless-xhttp-tls`,
-`trojan-tcp`, `trojan-ws`, `vmess-ws`, `shadowsocks`, `hysteria2`, `turnable`, `naive` —
-см. [inbounds](inbounds.md).
+Список типов и примеры команд собраны в разделе [Способы подключения](inbounds.md).
+`--dest` задаёт HTTPS-узел для REALITY или ссылку на звонок для Turnable.
+Для Hysteria 2, NaïveProxy и Turnable режим при добавлении задаётся
+через `--mode xray|native`. Для XDNS см. [параметры DNS](inbounds.md#xdns).
 
 ## Outbounds и маршрутизация
 
@@ -54,6 +56,10 @@ xvei backup delete <N>
 xvei backup keep [N]            сколько хранить (по умолчанию 20, 0 = выкл.)
 xvei firewall [status | open | setup]
 xvei check-updates
+xvei xdns [status | update]
+xvei monitor [run | init]
+xvei geo status
+xvei geo set <default|v2fly|runetfreedom|loyalsoldier|iran>
 xvei update-geo                 обновить списки сайтов и стран
 xvei self-update                обновить только xvei
 xvei remove [--all [--packages]] [--yes]

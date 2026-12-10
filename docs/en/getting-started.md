@@ -1,77 +1,58 @@
 # Getting started
 
-From an empty server to a connected phone.
+## 1. Prepare your VPS
 
-## What you need
+Use Ubuntu 20.04+, Debian 11+ or CentOS Stream 9, with a public IPv4
+and root access. [Requirements and installation methods](install.md)
 
-- A VPS with Ubuntu 20.04+, Debian 11+ or CentOS Stream 9, root access and a
-  public IPv4 address.
-- Open ports: `443/tcp` for most connection types, `80/tcp` for the
-  certificate, and the ports you choose in the wizard.
-- **A domain — only for some types.** `vless-xhttp-reality`, `shadowsocks`,
-  `hysteria2` and `turnable` work without one. The others need a domain whose
-  A record points to the server's IP; set it up before installing.
+Pick a connection from the [requirements and ports table](inbounds.md#choose).
+VLESS XHTTP + REALITY needs an IP and a free `443/tcp`. For VLESS TLS,
+point your domain's A record at the VPS and allow `80/tcp` and `443/tcp`.
+Check the rules on the server and in the hosting panel.
 
-!!! note
-    Many cloud providers (AWS, Oracle, Google Cloud…) have their own firewall in
-    the control panel. xvei cannot open ports there — do it in the panel.
+## 2. Run the wizard
 
-Not sure what to choose? Take `vless-xhttp-reality`: no domain needed and it
-works well today. [Compare the types](inbounds.md).
-
-## 1. Install
+Run this as root on the VPS:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
 ```
 
-If `curl` is missing, install it first: `apt-get update && apt-get -y install
-curl` (Ubuntu / Debian) or `dnf -y install curl tar` (CentOS).
+If `curl` is missing, see [installation methods](install.md#ways-to-install).
+If Xray is already set up, XVEI first [adopts the existing configuration](install.md#server-with-xray-already-installed).
+Then open `xvei` → **Inbounds** or use the commands in the
+[connection guides](inbounds.md).
 
-The installer sets up Xray and starts a short wizard. If Xray is already set up
-on the server, it is taken over without changes —
-[details](install.md#server-with-xray-already-installed).
+On a new server the wizard asks a few questions:
 
-## 2. Answer the wizard
+1. Which types to enable. Start with one. Press Enter to accept a default.
+   If you have no domain, answer “no” when offered VLESS TLS.
+2. Which ports to use and whether you need a domain. To issue a certificate,
+   enter the domain and your Let's Encrypt email. For a Hysteria 2 setup
+   without a domain, leave both fields blank.
+3. How to run Hysteria 2, NaïveProxy or Turnable. Standalone mode connects
+   directly. Xray mode uses the main Xray routing rules.
+4. Which site to show on your domain and which routing rules to use, if
+   prompted. For a new setup with the usual VPS egress, choose template
+   `None` and keep the suggested default route.
 
-Press Enter to accept the value in brackets.
+## 3. Connect your device
 
-1. **Connection types** — a yes/no question for each. Types that work behind
-   port 443 (`vless-ws`, `trojan-*`, `vmess-ws`, `vless-xhttp-tls`) turn on
-   `vless-tls` as well.
-2. **Domain and e-mail** — only if a chosen type needs a certificate. The
-   e-mail goes to Let's Encrypt only.
-3. **Settings of the types** — ports, the site name REALITY uses
-   (`www.microsoft.com` by default), the Shadowsocks cipher.
-4. **Website** — what a browser sees on your domain. Can be skipped.
-5. **Routing template** — if unsure, choose `None` and keep the rest as it
-   is: all traffic goes out directly. [Templates](routing.md#templates)
-
-xvei then gets the certificate, starts everything and prints the links.
-
-## 3. Connect a client
-
-Print the links again any time:
+The wizard prints the connection details after installation. For example,
+to retrieve them for REALITY:
 
 ```bash
-xvei links
-```
-
-Show a QR code (the tag is in the list, e.g. `vless_reality`):
-
-```bash
+xvei links vless_reality
 xvei qr vless_reality
 ```
 
-Import the link or scan the code in v2rayNG, NekoBox or Hiddify —
-[clients](clients.md).
+Install a [compatible client](clients.md) on your phone or computer.
+Import the link or scan the QR code. For Turnable and XDNS, follow the
+steps in the [connection guides](inbounds.md).
 
-## 4. Change things later
+## 4. Check the connection
 
-```bash
-xvei
-```
-
-The menu changes everything from the wizard and more. Each change is checked
-and applied at once; the previous config is backed up. All of it is also
-available as [commands](commands.md).
+Start the profile in the client and open a site. Run `xvei status` on
+the server. Use the `xvei` menu or the [command line](commands.md) to add
+connections and change settings. If the profile cannot connect, start by
+[checking the ports and logs](troubleshooting.md).

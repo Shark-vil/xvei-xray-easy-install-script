@@ -13,9 +13,9 @@
 
 On other systems the installer warns and asks before going on.
 
-Needed: root, systemd, Python 3.7+ (installed if missing). Everything else —
-Xray, certbot, nginx, Hysteria2, docker for WARP, tor — is installed only when a
-setting needs it.
+You need root access, systemd and Python 3.7+. If Python is missing, the
+installer tries to add it from the system repository. Xray, Certbot, nginx
+and additional services are installed based on the selected settings.
 
 On CentOS the installer also turns on EPEL (certbot, tor and qrencode live
 there), lets nginx use its local ports under SELinux, and turns on the
@@ -26,7 +26,7 @@ certificate renewal timer.
 Install `curl` first if it is missing: `apt-get update && apt-get -y install
 curl` (Ubuntu / Debian) or `dnf -y install curl tar` (CentOS).
 
-**Full install** — the script, Xray and the setup wizard:
+**Install with the wizard** to set up the script and selected services:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
@@ -51,7 +51,8 @@ bash xvei.sh install
 ## Server with Xray already installed
 
 If the server already has Xray with `/usr/local/etc/xray/config.json`,
-`xvei install` takes it over: nothing is installed, changed or restarted.
+`xvei install` adopts the existing configuration without restarting Xray.
+If Python is missing, XVEI installs it first.
 
 xvei works with that `config.json` as it is. It keeps no copy of its own, so
 whatever you change in the file by hand is visible in xvei at once and stays
@@ -61,8 +62,8 @@ when you change something through xvei. You can:
 - use the existing outbounds in rules and templates (if the config already has
   its own `warp_proxy` or `tor_proxy`, xvei uses it instead of starting its own);
 - see, add and delete routing rules;
-- add new connection types — WebSocket, XHTTP and Trojan go behind the existing
-  TLS connection on port 443;
+- add new [connection types](inbounds.md). Sharing port 443 requires a TLS
+  inbound with fallbacks;
 - remove inbounds and outbounds (not while a rule uses them).
 
 xvei only stops or changes nginx, WARP, TOR and Hysteria2 if it started them

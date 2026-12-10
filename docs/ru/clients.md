@@ -1,37 +1,42 @@
 # Клиенты
 
-Приложения для подключения к серверу:
-[v2rayNG](https://github.com/2dust/v2rayNG/releases/latest) (Android),
-[NekoBox / nekoray](https://github.com/MatsuriDayo/nekoray/releases/latest)
-(Windows, Linux),
-[Hiddify](https://hiddify.com/) (все платформы). Берите свежую версию: она
-нужна для REALITY и XHTTP. Для `hysteria2` — Hiddify, NekoBox или
-официальный клиент `hysteria`; для `turnable` — клиент
-[Turnable](https://github.com/TheAirBlow/Turnable/releases/latest).
+Клиент ставится на телефон или компьютер. Выбирайте приложение по типу
+подключения, указанному в [настройках сервера](inbounds.md).
 
-!!! danger
-    Клиентское приложение видит весь ваш трафик. Ставьте приложения только с
-    их официальных страниц.
+| Подключение | Что установить | Что импортировать |
+|---|---|---|
+| VLESS, Trojan, VMess или Shadowsocks | [v2rayNG для Android](https://github.com/2dust/v2rayNG/releases/latest) или [Throne](https://throneproj.github.io/get_started/). Проверьте поддержку транспорта (XHTTP, WebSocket, Vision) и шифра | Ссылку или QR-код |
+| Hysteria 2 | Приложение с поддержкой Hysteria 2 или [клиент Hysteria 2](https://v2.hysteria.network/docs/getting-started/Client/) | `hysteria2://` или настройки для CLI |
+| NaïveProxy | Совместимое приложение или [клиент NaïveProxy](https://github.com/klzgrad/naiveproxy/releases/latest) | `naive+https://` или [JSON](inbounds.md#naiveproxy) |
+| Turnable | [Клиент Turnable](https://github.com/TheAirBlow/Turnable/releases/latest) и приложение с SOCKS5 либо VLESS по выбранному режиму | [Команду запуска и настройки для вашего режима](turnable.md) |
+| XDNS | [Throne](https://throneproj.github.io/ru/advanced/dns_tunnels/#xdns) или совместимый Xray CLI | `vless://` с XDNS или [JSON](inbounds.md#xdns) |
 
-## Ссылки и QR-коды
+Устанавливайте клиенты с официальных страниц. Ссылки, QR-коды и JSON
+содержат данные доступа к серверу.
 
-```bash
-xvei links                      # все ссылки
-xvei qr vless_reality           # QR-код для сканирования телефоном
-xvei client-config vless_tls    # полный конфиг Xray для приложений, которым нужен файл
-```
+## Как импортировать профиль
 
-У inbound с несколькими клиентами — ссылка на каждого;
-`xvei qr <tag> <клиент>` выбирает нужного. Меню: `xvei` → `6) Links / QR codes`.
+1. На VPS получите ссылку через `xvei links <тег>` или код через
+   `xvei qr <тег>`. Если у подключения несколько пользователей, передайте
+   в `xvei qr` имя или номер пользователя вторым аргументом.
+2. На клиенте выберите импорт из буфера обмена или сканирование QR-кода.
+   Если приложению требуется файл, на VPS вызовите
+   `xvei client-config <тег>`. Для Hysteria 2 и Turnable используйте
+   специальные инструкции из таблицы.
+3. Выберите профиль и запустите соединение. Если приложение поднимает
+   локальный прокси, укажите его адрес в браузере или другом приложении.
 
-## Сайты своей страны напрямую с телефона
+В меню XVEI ссылки и QR-коды находятся в **Links / QR codes**.
 
-Местные сайты (банки, госуслуги) через сервер открываются медленно, а иногда
-вообще не пускают. Клиентское приложение может отправлять их напрямую через
-ваш обычный интернет. Это настраивается на телефоне, а не на сервере.
+## Прямой доступ к местным сайтам
 
-В конфиге из `xvei client-config` такие правила для выбранного шаблона уже
-есть. Если вы импортируете только ссылку, добавьте их в приложении. Для России:
+Часть сайтов можно открывать напрямую с устройства, например банки
+и госуслуги. Для обычных профилей Xray команда `xvei client-config` включает
+клиентские правила по выбранному шаблону. Если импортируете только ссылку,
+добавьте нужные правила в приложении. Пример для России:
 
-- **IP:** `geoip:private`, `geoip:ru`
-- **Домены:** `geosite:private`, `geosite:category-ru`, `geosite:category-gov-ru`
+- IP: `geoip:private`, `geoip:ru`
+- Домены: `geosite:private`, `geosite:category-ru`, `geosite:category-gov-ru`
+
+Наличие списков зависит от геоданных клиента. В экспортированном профиле
+XDNS весь трафик локальных прокси идёт через XDNS.

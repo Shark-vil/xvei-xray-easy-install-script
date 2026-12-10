@@ -13,9 +13,9 @@
 
 На других системах установщик предупредит и спросит, продолжать ли.
 
-Нужны root, systemd и Python 3.7+ (поставится, если его нет). Всё остальное —
-Xray, certbot, nginx, Hysteria2, docker для WARP, tor — ставится, только когда
-это требуется настройке.
+Нужны root, systemd и Python 3.7+. Если Python отсутствует, установщик
+попробует добавить его из системного репозитория. Xray, Certbot, nginx
+и дополнительные сервисы ставятся по выбранным настройкам.
 
 На CentOS установщик ещё включает EPEL (там certbot, tor и qrencode),
 разрешает nginx его локальные порты в SELinux и включает таймер продления
@@ -26,7 +26,7 @@ Xray, certbot, nginx, Hysteria2, docker для WARP, tor — ставится, �
 Если нет `curl`, поставьте его: `apt-get update && apt-get -y install curl`
 (Ubuntu / Debian) или `dnf -y install curl tar` (CentOS).
 
-**Полная установка** — скрипт, Xray и мастер настройки:
+**Установка с мастером** для скрипта и выбранных сервисов:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_script/master/xvei.sh) install
@@ -51,8 +51,8 @@ bash xvei.sh install
 ## Сервер с уже установленным Xray
 
 Если на сервере уже есть Xray с `/usr/local/etc/xray/config.json`,
-`xvei install` принимает его: ничего не ставится, не меняется и не
-перезапускается.
+`xvei install` принимает существующую конфигурацию без перезапуска Xray.
+Если нужен Python, XVEI сначала установит его.
 
 xvei работает с этим `config.json` как он есть. Своей копии он не хранит,
 поэтому всё, что вы меняете в файле вручную, сразу видно в xvei и остаётся
@@ -63,8 +63,8 @@ xvei работает с этим `config.json` как он есть. Своей
   уже есть свой `warp_proxy` или `tor_proxy`, xvei использует его, а не
   запускает свой);
 - смотреть, добавлять и удалять правила маршрутизации;
-- добавлять новые типы — WebSocket, XHTTP и Trojan встают за существующее
-  TLS-подключение на порту 443;
+- добавлять новые типы по [инструкциям](inbounds.md). Для совместного
+  использования порта 443 нужен TLS-вход с настроенными fallbacks;
 - удалять inbounds и outbounds (пока их не использует правило).
 
 nginx, WARP, TOR и Hysteria2 xvei останавливает или меняет, только если сам

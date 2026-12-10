@@ -7,14 +7,15 @@ the certificate and key to `/etc/xray/certs` (directory `750`, files `640`,
 owner `root:xraycert`) and grants Xray the supplementary group through systemd.
 Certbot's files and permissions stay unchanged. The renewal hook refreshes
 the copies before restarting services, including after `xvei remove`.
-Custom systemd restrictions such as `InaccessiblePaths` may need separate adjustment.
+If you customized file access in systemd, check `InaccessiblePaths` and
+other file access settings.
 
 ## Start here
 
 ```bash
 xvei status          # summary and which services run
 xvei show-config     # the Xray config
-xvei firewall status # which ports are blocked
+xvei firewall status # which ports are open or closed
 ```
 
 If a change broke something, roll it back: `xvei backup restore 1`.
@@ -27,6 +28,8 @@ If a change broke something, roll it back: `xvei backup restore 1`.
 | nginx (website) | `journalctl -u nginx -n 50` |
 | Hysteria2 | `journalctl -u hysteria-server -n 50` |
 | Turnable | `journalctl -u turnable -n 50` |
+| NaïveProxy | `journalctl -u xvei-naive -n 50` |
+| XDNS | `docker logs --tail 50 xvei-xdns` |
 | TOR | `journalctl -u tor -n 50` |
 | WARP | `docker logs warp-xray --tail 50` |
 | certificate | `/var/log/letsencrypt/letsencrypt.log` |
@@ -64,12 +67,13 @@ mistake may be there:
 The config is valid but Xray did not start, usually because another program
 uses the port: `journalctl -u xray -n 50`, `ss -tulpn`.
 
-## Turnable
+## Turnable and XDNS
 
-- **Captcha** — open the local address the client prints.
-- **Stopped working** — the external service may have changed something; `xvei check-updates`
-  shows a new Turnable version.
-- **Slow** — the external service limits a connection to about 250 KB/s.
+- **Turnable**. Check `56000/udp`, run the command from `xvei links turnable`,
+  and check that your app is set up for the chosen mode.
+  [Turnable client setup](turnable.md#on-the-client-device)
+- **XDNS**. Run `xvei xdns status`. Check `53/udp`, the A and NS records
+  and the Xray release requirement. [XDNS setup](inbounds.md#xdns)
 
 ## Start over
 

@@ -14,16 +14,18 @@ xvei set-meta --domain D --email E
 ## Inbounds and links
 
 ```
-xvei add-inbound <type> [--port N] [--dest SITE] [--method CIPHER] [--tag T]
+xvei add-inbound <type> [--port N] [--dest ADDRESS] [--method CIPHER] [--tag T]
+xvei inbound-mode <tag> xray|native
 xvei remove-inbound <tag>
 xvei links [tag]                all client links
 xvei qr <tag> [client]          QR code (client: name or number)
 xvei client-config <tag>        Xray or NaiveProxy client config
 ```
 
-Types: `vless-tls`, `vless-ws`, `vless-xhttp-reality`, `vless-xhttp-tls`,
-`trojan-tcp`, `trojan-ws`, `vmess-ws`, `shadowsocks`, `hysteria2`, `turnable`, `naive` —
-see [inbounds](inbounds.md).
+See [connection types](inbounds.md) for all types and command examples.
+`--dest` sets the HTTPS host for REALITY or the call link for Turnable.
+Use `--mode xray|native` when adding Hysteria 2, NaïveProxy or Turnable.
+For XDNS, see [DNS settings](inbounds.md#xdns).
 
 ## Outbounds and routing
 
@@ -54,6 +56,10 @@ xvei backup delete <N>
 xvei backup keep [N]            how many to keep (default 20, 0 = off)
 xvei firewall [status | open | setup]
 xvei check-updates
+xvei xdns [status | update]
+xvei monitor [run | init]
+xvei geo status
+xvei geo set <default|v2fly|runetfreedom|loyalsoldier|iran>
 xvei update-geo                 refresh the site and country lists
 xvei self-update                update xvei only
 xvei remove [--all [--packages]] [--yes]

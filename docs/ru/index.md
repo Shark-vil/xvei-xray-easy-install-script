@@ -10,9 +10,9 @@ XVEI устанавливает [Xray](https://github.com/XTLS/Xray-core) на L
 
 ## Что умеет
 
-- **Способы подключения (inbounds)** — VLESS (REALITY, Vision, XHTTP,
-  WebSocket), Trojan, VMess, Shadowsocks, Hysteria2. Несколько из них могут
-  делить порт 443. [Inbounds](inbounds.md)
+- **Способы подключения** — VLESS (REALITY, Vision, XHTTP, WebSocket, XDNS),
+  Trojan, VMess, Shadowsocks, Hysteria 2, NaïveProxy и Turnable.
+  [Требования, порты и команды](inbounds.md)
 - **Второй прыжок** — весь трафик или его часть через Cloudflare WARP, TOR или
   другой сервер, добавленный по ссылке. [Маршрутизация](routing.md)
 - **Шаблоны стран** — сайты вашей страны никогда не открываются с IP сервера. [Маршрутизация](routing.md#шаблоны)
@@ -41,7 +41,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xray_easy_install_
 | Хочу… | страница |
 |---|---|
 | установить и подключить телефон | [Первая установка](getting-started.md) |
-| выбрать протокол | [Inbounds](inbounds.md) |
+| выбрать и настроить подключение | [Способы подключения](inbounds.md) |
 | пустить часть сайтов через другой сервер | [Маршрутизация](routing.md) |
 | найти команду | [Команды](commands.md) |
 | откатить изменение, обновить, удалить | [Обслуживание](maintenance.md) |

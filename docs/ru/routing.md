@@ -21,8 +21,9 @@ xvei add-outbound 'vless://UUID@example.com:443?security=reality&sni=example.com
 ```
 
 Поддерживаются: `vless://`, `vmess://`, `trojan://` (tcp / ws / grpc / xhttp /
-httpupgrade; none / tls / reality), `ss://` (шифры AEAD и 2022),
-`socks5://`, `http://`. Не поддерживаются: `hysteria2://`, ссылки с
+httpupgrade; none / tls / reality), VLESS с XDNS и шифрованием VLESS,
+`ss://` (шифры AEAD и 2022), `socks5://`, `http://`.
+Не поддерживаются: `hysteria2://`, ссылки с
 `allowInsecure=1`, старые шифры и плагины Shadowsocks, VMess с `alterId > 0`.
 
 По тегу (`fi` выше, по умолчанию `vless1`, `socks1`…) на outbound ссылаются

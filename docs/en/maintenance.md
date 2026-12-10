@@ -27,20 +27,20 @@ first, so a rollback can be undone too.
 xvei check-updates
 ```
 
-Shows the installed and latest versions of xvei, Xray, Hysteria2 and the
-site / country lists, then asks which to update (all by default). Menu:
-`10) Updates`. In a git clone, update xvei with `git pull`.
+Shows available updates for XVEI, Xray, Hysteria 2, Turnable, NaïveProxy,
+XDNS and geodata. In the menu, choose **Updates**. If XVEI runs from a Git
+clone, update it with `git pull`.
 
 ## Firewall
 
 xvei **never turns on or tightens a firewall by itself**: a wrong setting can
 lock you out of SSH.
 
-- If ufw or firewalld is already on and blocks a port xvei needs, xvei offers
+- If ufw or firewalld is already on and a required port is closed, XVEI offers
   to open it. It only adds permissions.
 - `xvei firewall status` — which ports are open or closed.
 - `xvei firewall open` — open the ports xvei needs.
-- `xvei firewall setup` — optional lockdown: block all incoming traffic except
+- `xvei firewall setup` — allow incoming connections only for
   SSH and xvei's ports. The SSH port is detected automatically; the plan is
   shown first and nothing happens without your "yes".
 
@@ -49,7 +49,8 @@ Menu: `9) Firewall`.
 ## Certificate
 
 The Let's Encrypt certificate renews itself. After renewal xvei's hook
-restarts Xray, nginx and Hysteria2 so they use the new certificate.
+restarts installed services that use it, including Xray, nginx, Hysteria 2
+and NaïveProxy.
 
 ## Uninstall
 
@@ -61,9 +62,10 @@ xvei remove --all    # xvei and everything it set up
 Both show what will be removed and ask first. Menu: `12) Uninstall xvei`.
 
 - **`xvei remove`** deletes the xvei command, its files and backups. Xray, its
-  config, nginx, WARP, TOR, Hysteria2 and certificates stay and keep working.
-- **`xvei remove --all`** also removes Xray and its config, Hysteria2, Turnable,
-  WARP, TOR and xvei's nginx site. If Xray was there before xvei, Xray stays
+  config, nginx, WARP, TOR, Hysteria 2, Turnable, NaïveProxy, XDNS and
+  certificates stay.
+- **`xvei remove --all`** also removes Xray and its config, and separate
+  services set up by XVEI. If Xray was there before xvei, Xray stays
   and you can restore its original config. Then it asks whether to remove the
   packages xvei installed (nginx, certbot, tor, qrencode, docker).
 
@@ -76,12 +78,15 @@ remove the packages without asking). A git clone is not deleted.
 |---|---|
 | `/usr/local/etc/xray/config.json` | Xray config — edit by hand or through xvei |
 | `/usr/local/etc/xray/xvei-backups/` | backups |
-| `/usr/local/etc/xray/xvei-state.json` | xvei's settings: domain, certificate, site, Hysteria2 / Turnable |
+| `/usr/local/etc/xray/xvei-state.json` | XVEI and separate service settings |
 | `/usr/local/etc/xray/config.json.xvei-orig` | original config of a server xvei took over |
 | `/etc/hysteria/config.yaml` | Hysteria2 config |
 | `/etc/nginx/sites-enabled/xvei.conf` or `/etc/nginx/conf.d/xvei.conf`, `/var/www/xvei-site` | website |
 | `/etc/turnable/config.json` | Turnable config |
+| `/etc/xvei-naive/` | NaïveProxy files |
+| `/var/lib/xvei/xdns/` | XDNS container configs |
 | `/usr/local/lib/xvei` | xvei itself |
+
 ## Xray geodata
 
 `xvei geo status` shows the active GeoIP and GeoSite source. Change it in
@@ -104,5 +109,5 @@ interval you want.
 to receive failure and recovery notifications. Set `probe_url` to an HTTPS
 URL reachable through your proxies.
 `auto_repair` defaults to `false`. Set it to `true` to allow one restart
-attempt per run for managed services that stopped or lost a listener, and
-for a stopped WARP container.
+attempt per run for managed services that stopped or lost a listener.
+It can also attempt to restart managed WARP and XDNS containers.

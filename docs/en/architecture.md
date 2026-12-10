@@ -8,7 +8,7 @@ flowchart LR
     bash --> engine[Python: pyengine/]
     engine <--> xcfg[(config.json)]
     engine <--> state[(xvei-state.json)]
-    engine --> other[Hysteria2, Turnable, nginx configs]
+    engine --> other[separate service configs]
     bash --> sys[packages, certificates, services, firewall, docker]
 ```
 
@@ -16,7 +16,7 @@ flowchart LR
   source of truth. xvei reads it on every run, so edits made by hand are seen
   at once.
 - **`xvei-state.json`** next to it keeps only what `config.json` cannot hold:
-  domain, certificate, website, Hysteria2 / Turnable settings, and
+  domain, certificate, website, separate service settings, and
   what xvei created itself (so it never touches someone else's nginx or WARP).
 - **Python part** (standard library only) changes the config.
 - **Bash part** does the system work: packages, certificates, nginx, services,
@@ -30,11 +30,11 @@ flowchart TD
     B --> C[change a copy of config.json]
     C --> D[certificate, nginx, WARP, TOR if needed]
     D --> E{xray -test on the copy}
-    E -- fails --> F[nothing changes]
+    E -- fails --> F[keep the current Xray config]
     E -- passes --> G[replace config.json, restart Xray]
     G --> H{Xray running?}
     H -- no --> I[put the previous config back]
-    H -- yes --> J[update Hysteria2, Turnable, nginx]
+    H -- yes --> J[apply settings for separate services]
 ```
 
 The change always starts from `config.json` as it is on disk, so hand edits are
@@ -58,16 +58,18 @@ flowchart LR
 The paths are random, so a browser always lands on the website. The
 inner hops stay inside the server.
 
-## Hysteria2 and Turnable
+## Separate services
 
-They are separate programs that pass traffic into a local Xray inbound, so
-Xray's routing rules apply to them too:
+For Hysteria 2, Turnable and NaïveProxy, `xray` mode sends traffic to a
+local Xray inbound and applies Xray routing. In `native` mode these services
+connect to destinations directly from the VPS.
 
 ```mermaid
 flowchart LR
-    H([Hysteria2 client]) -- UDP --> HS[hysteria-server] --> S[Xray 127.0.0.1]
-    T([Turnable client]) -- external service --> TS[turnable] --> S
-    S --> R[Xray routing]
+    C([client]) --> S[Hysteria 2 / Turnable / NaïveProxy]
+    S -- xray --> R[main Xray routing]
+    S -- native --> D[direct from the VPS]
 ```
 
-The order of routing rules is described in [routing](routing.md#order-of-the-rules).
+For XDNS, XVEI runs a separate Xray container with direct egress.
+See [routing](routing.md#order-of-the-rules) for the main service's rule order.

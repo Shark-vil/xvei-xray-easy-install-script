@@ -7,7 +7,8 @@
 владелец `root:xraycert`) и добавляет Xray дополнительную группу через systemd.
 Исходные файлы Certbot и их права не меняются. Hook продления обновляет копии
 перед перезапуском служб, в том числе после `xvei remove`.
-Нестандартные ограничения systemd, например `InaccessiblePaths`, проверяйте отдельно.
+Если вы меняли настройки доступа службы через systemd, проверьте
+`InaccessiblePaths` и другие параметры доступа к файлам.
 
 ## С чего начать
 
@@ -27,6 +28,8 @@ xvei firewall status # какие порты закрыты
 | nginx (сайт-заглушка) | `journalctl -u nginx -n 50` |
 | Hysteria2 | `journalctl -u hysteria-server -n 50` |
 | Turnable | `journalctl -u turnable -n 50` |
+| NaïveProxy | `journalctl -u xvei-naive -n 50` |
+| XDNS | `docker logs --tail 50 xvei-xdns` |
 | TOR | `journalctl -u tor -n 50` |
 | WARP | `docker logs warp-xray --tail 50` |
 | сертификат | `/var/log/letsencrypt/letsencrypt.log` |
@@ -64,12 +67,13 @@ Let's Encrypt не смог проверить домен, а временный
 Конфиг верный, но Xray не запустился — обычно порт занят другой программой:
 `journalctl -u xray -n 50`, `ss -tulpn`.
 
-## Turnable
+## Turnable и XDNS
 
-- **Капча** — откройте локальный адрес, который выводит клиент.
-- **Перестал работать** — возможно, внешний сервис что-то поменял; `xvei check-updates`
-  покажет новую версию Turnable.
-- **Медленно** — внешний сервис ограничивает соединение примерно 250 КБ/с.
+- **Turnable**. Проверьте `56000/udp`, запустите команду из `xvei links turnable`
+  и проверьте, что приложение настроено для выбранного режима.
+  [Подключение Turnable](turnable.md#на-клиентском-устройстве)
+- **XDNS**. Выполните `xvei xdns status`. Проверьте `53/udp`, записи A и NS
+  и требования к релизу Xray. [Подключение XDNS](inbounds.md#xdns)
 
 ## Начать заново
 

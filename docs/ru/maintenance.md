@@ -28,9 +28,9 @@ xvei backup keep 50          # хранить 50; 0 = без автоматич�
 xvei check-updates
 ```
 
-Показывает установленные и последние версии xvei, Xray, Hysteria2 и списков
-сайтов / стран и спрашивает, что обновить (по умолчанию всё). Меню:
-`10) Updates`. В git-клоне xvei обновляется через `git pull`.
+Показывает обновления XVEI, Xray, Hysteria 2, Turnable, NaïveProxy, XDNS
+и геоданных. В меню выберите **Updates**. Если XVEI запущен из
+Git-клона, обновите его через `git pull`.
 
 ## Файрвол
 
@@ -41,7 +41,7 @@ xvei **никогда сам не включает и не ужесточает 
   предложит открыть его. Он только добавляет разрешения.
 - `xvei firewall status` — какие порты открыты, какие закрыты.
 - `xvei firewall open` — открыть порты, нужные xvei.
-- `xvei firewall setup` — блокировка по желанию: закрыть всё входящее, кроме
+- `xvei firewall setup` — разрешить входящие соединения только для
   SSH и портов xvei. Порт SSH определяется сам; сначала показывается план, без
   вашего «да» ничего не происходит.
 
@@ -50,7 +50,8 @@ xvei **никогда сам не включает и не ужесточает 
 ## Сертификат
 
 Сертификат Let's Encrypt продлевается сам. После продления хук xvei
-перезапускает Xray, nginx и Hysteria2, чтобы они взяли новый сертификат.
+перезапускает установленные службы с сертификатом, в том числе Xray,
+nginx, Hysteria 2 и NaïveProxy.
 
 ## Удаление
 
@@ -63,9 +64,10 @@ xvei remove --all    # xvei и всё, что он настроил
 `12) Uninstall xvei`.
 
 - **`xvei remove`** удаляет команду xvei, его файлы и резервные копии. Xray,
-  его конфиг, nginx, WARP, TOR, Hysteria2 и сертификаты остаются и работают.
-- **`xvei remove --all`** удаляет ещё Xray с конфигом, Hysteria2, Turnable,
-  WARP, TOR и сайт xvei в nginx. Если Xray был на сервере до xvei, он остаётся,
+  его конфиг, nginx, WARP, TOR, Hysteria 2, Turnable, NaïveProxy, XDNS
+  и сертификаты остаются.
+- **`xvei remove --all`** удаляет ещё Xray с конфигом и отдельные сервисы,
+  настроенные через XVEI. Если Xray был на сервере до xvei, он остаётся,
   и можно вернуть его исходный конфиг. Затем xvei спрашивает, удалить ли
   пакеты, которые он ставил (nginx, certbot, tor, qrencode, docker).
 
@@ -78,12 +80,15 @@ xvei remove --all    # xvei и всё, что он настроил
 |---|---|
 | `/usr/local/etc/xray/config.json` | конфиг Xray — правится вручную или через xvei |
 | `/usr/local/etc/xray/xvei-backups/` | резервные копии |
-| `/usr/local/etc/xray/xvei-state.json` | настройки xvei: домен, сертификат, сайт, Hysteria2 / Turnable |
+| `/usr/local/etc/xray/xvei-state.json` | настройки XVEI и отдельных сервисов |
 | `/usr/local/etc/xray/config.json.xvei-orig` | исходный конфиг сервера, принятого xvei |
 | `/etc/hysteria/config.yaml` | конфиг Hysteria2 |
 | `/etc/nginx/sites-enabled/xvei.conf` или `/etc/nginx/conf.d/xvei.conf`, `/var/www/xvei-site` | сайт-заглушка |
 | `/etc/turnable/config.json` | конфиг Turnable |
+| `/etc/xvei-naive/` | файлы NaïveProxy |
+| `/var/lib/xvei/xdns/` | конфиги контейнера XDNS |
 | `/usr/local/lib/xvei` | сам xvei |
+
 ## Геоданные Xray
 
 `xvei geo status` показывает текущий источник GeoIP и GeoSite. Выберите его
@@ -108,4 +113,5 @@ crontab root с нужным интервалом.
 который должен открываться через проверяемые прокси.
 По умолчанию `auto_repair` отключён. Значение `true` разрешает одну попытку
 перезапуска управляемой службы за запуск при падении или отсутствии порта.
-Для остановленного WARP монитор попробует перезапустить контейнер.
+Для управляемых контейнеров WARP и XDNS монитор также может попробовать
+перезапуск.

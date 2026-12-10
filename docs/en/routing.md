@@ -20,7 +20,8 @@ xvei add-outbound 'vless://UUID@example.com:443?security=reality&sni=example.com
 ```
 
 Supported links: `vless://`, `vmess://`, `trojan://` (tcp / ws / grpc / xhttp /
-httpupgrade; none / tls / reality), `ss://` (AEAD and 2022 ciphers),
+httpupgrade; none / tls / reality), VLESS with XDNS and VLESS Encryption,
+`ss://` (AEAD and 2022 ciphers),
 `socks5://`, `http://`. Not supported: `hysteria2://`, links with
 `allowInsecure=1`, old Shadowsocks ciphers and plugins, VMess with
 `alterId > 0`.

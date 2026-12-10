@@ -1,119 +1,279 @@
-# Inbounds
+# Connection types
 
-An inbound is a way for clients to connect to the server. You can run several
-at once.
+XVEI sets up the server on a Linux VPS. Install a [client app](clients.md)
+that supports the chosen protocol on your phone or computer. One VPS can
+serve several connection types.
 
-## Which one to choose
+## Choose a connection { #choose }
 
-| type | domain | status | in short |
+| XVEI type | What you need | Default port | Tag |
 |---|---|---|---|
-| `vless-xhttp-reality` | no | ✅ recommended | uses a big site's name (`www.microsoft.com` by default); traffic looks like ordinary web requests |
-| `vless-tls` | yes | ✅ recommended | VLESS with Vision on port 443; a browser sees your [website](site.md) |
-| `vless-xhttp-tls` | yes | ✅ recommended | like `vless-tls`, web-request-shaped traffic; works through a CDN |
-| `vless-ws` | yes | 🟡 situational | WebSocket; for CDNs that only pass WebSocket |
-| `hysteria2` | optional | 🟡 situational | fast on poor connections; some networks slow down or block UDP |
-| `naive` | yes | 🟡 situational | [NaïveProxy](#naiveproxy) over HTTPS and HTTP/2 |
-| `vless-xdns` | delegated subdomain | ⚠️ experimental | [DNS tunnel](#xdns) using a dedicated Xray instance |
-| `trojan-tcp`, `trojan-ws` | yes | 🟠 legacy | deprecated in Xray; only for clients without VLESS |
-| `vmess-ws` | yes | 🟠 legacy | deprecated in Xray; the server clock must be accurate (±120 s) |
-| `shadowsocks` | no | 🔴 basic | simple and light; fewer features |
-| `turnable` | no | ⚠️ experimental | through a third-party service; unstable and **shows the server IP to that service** — [read first](turnable.md) |
+| [`vless-xhttp-reality`](#vless-xhttp-reality) | Public IP | `443/tcp` or `8443/tcp` | `vless_reality` |
+| [`vless-tls`](#vless-tls) | Domain and certificate | `443/tcp` | `vless_tls` |
+| [`vless-xhttp-tls`](#vless-xhttp-tls) | Domain and certificate | `443/tcp` | `vless_xhttp` |
+| [`vless-ws`](#vless-ws) | Existing `vless-tls` | Shared `443/tcp` | `vless_ws` |
+| [`trojan-tcp`](#trojan-tcp) | Existing `vless-tls` | Shared `443/tcp` | `trojan` |
+| [`trojan-ws`](#trojan-ws) | Existing `vless-tls` | Shared `443/tcp` | `trojan_ws` |
+| [`vmess-ws`](#vmess-ws) | Existing `vless-tls` | Shared `443/tcp` | `vmess_ws` |
+| [`shadowsocks`](#shadowsocks) | Public IP | `5465/tcp` and `5465/udp` | `ss` |
+| [`hysteria2`](#hysteria2) | Public IP, optional domain | `443/udp` | `hy2` |
+| [`naive`](#naiveproxy) | Linux amd64, domain and trusted certificate | `443/tcp` or a free TCP port from `8443` | `naive` |
+| [`turnable`](turnable.md) | Public call link | `56000/udp` | `turnable` |
+| [`vless-xdns`](#xdns) | Public IPv4 and delegated subdomain | `53/udp` | `xdns` |
 
-A good setup: `vless-xhttp-reality` plus `vless-tls`, with `hysteria2` as a fast
-extra where UDP works. The status is as of 2026 and differs between countries
-and providers.
+For a first connection without a domain, start with **VLESS XHTTP + REALITY**.
+If you have a domain and want a [website](site.md) on it, start with **VLESS TLS**.
+Use Trojan or VMess if your client requires it.
 
-## How they share port 443
+## Before you start
 
-`vless-tls` holds TCP port 443. `vless-ws`, `vless-xhttp-tls`, `trojan-*` and
-`vmess-ws` work behind it, so they need it first (the wizard adds it
-automatically). Each gets a random secret path; anything else that reaches the
-port, such as a browser, gets the website.
-[How it works](architecture.md#one-port-443-for-many-inbounds)
+1. On a new VPS, run the [setup wizard](getting-started.md). After installation,
+   add connections through `xvei` → **Inbounds** → **Add inbound**, or use
+   the commands below. Run server commands as root.
+2. For regular TLS connections, create an A record pointing your domain to
+   the VPS public IPv4. Allow `80/tcp` for Let's Encrypt issuance and
+   renewal. If you use a DNS provider with proxying (such as Cloudflare),
+   leave the record in **DNS only** mode for the first setup.
+3. Allow the chosen port in the VPS firewall and hosting control panel.
+   `443/tcp` and `443/udp` can run side by side. Give two services on the
+   same protocol and address different ports. Entries marked “shared” use
+   the `vless-tls` port.
 
-`hysteria2`, `turnable` and `naive` run as separate services. Xray routing
-rules apply when their routing mode is set to `xray`.
+When entering a WebSocket profile on the shared port by hand, set ALPN
+to `http/1.1`. XVEI includes it in the share link.
 
-## Add or remove
+The examples use the default tags. If you set a custom `--tag`, use it
+with `xvei links`, `xvei qr` and `xvei remove-inbound`. Treat links,
+QR codes and client configs as credentials.
+
+## VLESS
+
+### VLESS XHTTP + REALITY { #vless-xhttp-reality }
+
+Run this on the VPS. If `443/tcp` is in use, pass `--port 8443` or choose
+another free TCP port.
 
 ```bash
-xvei add-inbound vless-xhttp-reality --dest www.samsung.com
-xvei add-inbound shadowsocks --port 5465
-xvei remove-inbound ss
+xvei add-inbound vless-xhttp-reality --port 443 --dest www.microsoft.com
+xvei links vless_reality
 ```
 
-Or in the menu: `xvei` → `1) Inbounds`.
+`--dest` sets the HTTPS host for REALITY. XVEI generates the keys, Short ID
+and XHTTP path. Import the `vless://` link into a client that supports both
+**XHTTP and REALITY**, or scan `xvei qr vless_reality`.
+
+### VLESS TLS (Vision) { #vless-tls }
+
+Set up the domain and ports, then add the connection. If XVEI has no domain
+configured, it asks for one and for a Let's Encrypt email address.
+
+```bash
+xvei add-inbound vless-tls
+xvei links vless_tls
+```
+
+Import the `vless://` link into a client that supports Vision. A regular
+HTTPS request to the domain opens the [XVEI website](site.md). This inbound
+also serves the connections that share `443/tcp`.
+
+### VLESS XHTTP + TLS { #vless-xhttp-tls }
+
+Prepare the domain and certificate as for [VLESS TLS](#vless-tls).
+The wizard adds `vless-tls` automatically. From the CLI, XHTTP can listen
+on a free `443/tcp` itself or share the existing `vless-tls` port.
+
+```bash
+xvei add-inbound vless-xhttp-tls
+xvei links vless_xhttp
+```
+
+Import the `vless://` link into a client that supports XHTTP. The link
+includes the domain and path. If you plan to use a CDN, first check the
+direct connection, then verify XHTTP support with your CDN.
+
+### VLESS WebSocket + TLS { #vless-ws }
+
+Set up [VLESS TLS](#vless-tls) first. Then add WebSocket on the same
+domain and port.
+
+```bash
+xvei add-inbound vless-ws
+xvei links vless_ws
+```
+
+Import the `vless://` link with WebSocket and TLS. For manual setup,
+copy the complete WebSocket path from the link.
+
+## Trojan and VMess
+
+Set up [VLESS TLS](#vless-tls) for all three types. The install wizard adds
+it automatically. Each option shares its domain, certificate and `443/tcp`.
+
+### Trojan TCP { #trojan-tcp }
+
+```bash
+xvei add-inbound trojan-tcp
+xvei links trojan
+```
+
+Import the `trojan://` link. For manual setup, enable TLS and set ALPN to
+`http/1.1`. XVEI includes this value in the link.
+
+### Trojan WebSocket { #trojan-ws }
+
+```bash
+xvei add-inbound trojan-ws
+xvei links trojan_ws
+```
+
+Import the `trojan://` link into a client that supports Trojan over
+WebSocket. For manual setup, use the password, domain and path from the
+link and enable TLS.
+
+### VMess WebSocket { #vmess-ws }
+
+```bash
+xvei add-inbound vmess-ws
+xvei links vmess_ws
+```
+
+Import the `vmess://` link into a client that supports VMess AEAD,
+WebSocket and TLS. Check that the server and client clocks are synchronized.
+On the VPS, you can enable synchronization with `timedatectl set-ntp true`.
+
+## Shadowsocks { #shadowsocks }
+
+Choose a port and allow both TCP and UDP on it. This connection works
+without a domain or TLS certificate.
+
+```bash
+xvei add-inbound shadowsocks --port 5465 --method 2022-blake3-aes-128-gcm
+xvei links ss
+```
+
+Import the `ss://` link into a client that supports the chosen cipher.
+For a client with only classic AEAD support, choose `aes-256-gcm`.
+Omit `--method` to see the list of ciphers.
+
+## Hysteria 2 { #hysteria2 }
+
+Allow `443/udp` or choose another UDP port. For a trusted certificate,
+configure a domain with an A record pointing to the VPS and allow `80/tcp`.
+Without a domain XVEI creates a self-signed certificate. The client link
+includes `insecure=1`, which turns off its certificate verification.
+
+```bash
+xvei add-inbound hysteria2 --port 443 --mode native
+xvei links hy2
+```
+
+The example runs Hysteria 2 as a standalone service. Use `--mode xray` to
+apply your Xray routing rules. Import the `hysteria2://` link into a compatible
+app, or use the [Hysteria 2 client](https://v2.hysteria.network/docs/getting-started/Client/).
+Leave `--up-mbps` and `--down-mbps` unset unless you want to configure
+bandwidth manually.
+
+For the command line client, create `hysteria-client.yaml` on your device.
+Paste the complete link from `xvei links hy2` into `server`:
+
+```yaml
+server: "hysteria2://..."
+socks5:
+  listen: 127.0.0.1:1080
+```
+
+Run `hysteria client -c hysteria-client.yaml` and set your app's SOCKS5
+proxy to `127.0.0.1:1080`.
 
 ## NaïveProxy { #naiveproxy }
 
-Use a Linux amd64 server, a domain pointing to it, and an open `80/tcp` for
-Let's Encrypt issuance and renewal. Select **NaiveProxy** in the install
-wizard or the **Inbounds** menu. The installer asks for a domain if needed and
-suggests `443/tcp`, or a port starting at `8443/tcp` if Xray already uses
-`443/tcp`. You can also set a port manually.
+Use a **Linux amd64** VPS, a domain and a trusted certificate. Allow
+`80/tcp` and the public NaïveProxy port. If Xray uses `443/tcp`, pick a
+free port such as `8443/tcp`.
 
 ```bash
-xvei add-inbound naive --port 8443
+xvei add-inbound naive --port 8443 --mode native
 xvei links naive
 xvei qr naive
-xvei client-config naive
 ```
 
-Import the `naive+https://` share link into a compatible app. The last command
-prints JSON for the [official NaïveProxy client](https://github.com/klzgrad/naiveproxy/releases/latest), which opens a SOCKS5 proxy on `127.0.0.1:1080`.
-Browser requests to the NaïveProxy address show the [xvei site](site.md).
-Update the Caddy server via `xvei check-updates`. View its logs with
+Import the `naive+https://` link into a compatible client. For the
+[official NaïveProxy client](https://github.com/klzgrad/naiveproxy/releases/latest),
+save the JSON on the VPS, copy it to your device and run
+`naive naive-client.json` there. It opens SOCKS5 on `127.0.0.1:1080`.
+
+```bash
+umask 077
+xvei client-config naive > naive-client.json
+```
+
+A regular HTTPS request to the NaïveProxy address and port shows the
+[XVEI website](site.md). Choose `--mode xray` to use Xray routing.
+Update Caddy with `xvei check-updates` and read its logs with
 `journalctl -u xvei-naive -n 50`.
+
+## Turnable { #turnable }
+
+Allow `56000/udp` on the VPS and prepare a public call link. Install
+Turnable on the client device. The remaining steps depend on the routing
+mode. [Turnable setup](turnable.md)
 
 ## VLESS XDNS { #xdns }
 
-XDNS carries traffic through a recursive DNS resolver. It requires a public
-IPv4, inbound UDP port 53 and a delegated subdomain. For example, add
-`xdns-ns.example.com A <server IPv4>` and
-`t.example.com NS xdns-ns.example.com` at the parent DNS provider. In
-Cloudflare, set the A record to **DNS only**.
+XVEI can run a separate `xvei-xdns` container on the same VPS.
+It needs public `53/udp` and a delegated subdomain. For the
+`t.example.com` tunnel, add these records in the `example.com` zone:
+
+| Record | Name | Value |
+|---|---|---|
+| A | `xdns-ns.example.com` | Public IPv4 of the VPS |
+| NS | `t.example.com` | `xdns-ns.example.com` |
+
+With Cloudflare, set the A record to **DNS only**. Allow `53/udp`
+in the hosting panel. Docker publishes the port through its own rules.
 
 ```bash
-xvei add-inbound vless-xdns --tunnel-domain t.example.com --public-ip <IPv4>
+read -r -p 'Public IPv4 of the VPS: ' VPS_IPV4
+xvei add-inbound vless-xdns --tunnel-domain t.example.com --public-ip "$VPS_IPV4"
 xvei xdns status
-xvei links xdns
-xvei qr xdns
-xvei client-config xdns > xdns-client.json
 ```
 
-The install wizard and **Inbounds** menu also offer XDNS. The client profile
-defaults to Yandex DNS at `77.88.8.8` and `77.88.8.1`. Repeat
-`--resolver <IPv4>` to set your own list. Use `--nameserver` if your NS
-record names another host. Behind NAT, select the local address with
-`--listen <IPv4>` and forward UDP port 53 to it.
+Behind NAT, pass the local IPv4 with `--listen` and forward UDP port 53
+to that address. Use `--nameserver` if the NS record names another host.
+The profile defaults to `77.88.8.8` and `77.88.8.1`. Repeat
+`--resolver` with the IPv4 addresses for your own list.
 
-XVEI runs the `xvei-xdns` container with its own Xray and direct egress.
-Startup requires an official stable release containing
-[ded8443](https://github.com/XTLS/Xray-core/commit/ded8443). If XVEI
-cannot confirm compatibility, it saves the settings. Run `xvei apply`
-when a compatible release is available. Update with `xvei xdns update`
-or `xvei check-updates`. View logs with `docker logs xvei-xdns`.
-Docker publishes the port through its own firewall rules, so also check
-inbound UDP 53 in your hosting provider's firewall.
+Startup requires a stable Xray release with
+[ded8443](https://github.com/XTLS/Xray-core/commit/ded8443).
+If XVEI finds no compatible release, it saves the settings. When a compatible
+release is available, run `xvei apply` and recheck with `xvei xdns status`.
 
-Import the share link into [Throne](https://throneproj.github.io/advanced/dns_tunnels/#xdns),
-or use the JSON with a compatible Xray client. Treat both as credentials.
-`xvei xdns status` checks the container, local XDNS response and DNS
-delegation. Verify end-to-end access through the resolver from your
-client network. Speed and availability depend on that resolver.
+Once the service is running, import the link from `xvei links xdns` into
+[Throne](https://throneproj.github.io/advanced/dns_tunnels/#xdns)
+or generate a QR code with `xvei qr xdns`. For Xray CLI, use
+`xvei client-config xdns > xdns-client.json` in a private directory.
+Copy the file to the client device and run `xray run -config xdns-client.json`.
+The local SOCKS5 port is `127.0.0.1:10808`.
 
-## Standalone mode
+`xvei xdns status` checks the container, its local DNS response and
+delegation. To verify the whole connection, send a request through the profile
+from the client network. Speed and connection time depend on the resolver.
+For logs, use `docker logs xvei-xdns`. Update with
+`xvei xdns update` or `xvei check-updates`.
 
-Hysteria 2, NaïveProxy and Turnable support routing through Xray or running
-standalone. Select the mode in the wizard or the **Inbounds** menu. A new
-installation can omit Xray when every selected service runs standalone.
+## Routing modes and removal { #service-modes }
+
+For Hysteria 2, NaïveProxy and Turnable, `xray` applies the main Xray
+routing rules. With `native`, the service connects directly from the VPS.
+If you select only standalone services, XVEI can run without the main
+Xray service.
 
 ```bash
-xvei add-inbound hysteria2 --mode native
 xvei inbound-mode hy2 xray
+xvei inbound-mode hy2 native
+xvei remove-inbound hy2
 ```
 
-Standalone Hysteria 2 and NaïveProxy connect directly from the server.
-For standalone Turnable, `xvei links turnable` shows the client command and
-its local SOCKS5 address. The Turnable SOCKS5 backend supports TCP CONNECT.
-Xray routing rules apply to services in `xray` mode.
+In the menu, use **Inbounds** → **Change service routing mode** or
+**Remove inbound**. XVEI may ask you to remove related routing rules first.
+Before removing `vless-tls`, remove the connections that share its port.

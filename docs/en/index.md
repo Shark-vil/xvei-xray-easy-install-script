@@ -10,9 +10,9 @@ a backup is made first.
 
 ## What it can do
 
-- **Connection types (inbounds)** — VLESS (REALITY, Vision, XHTTP, WebSocket),
-  Trojan, VMess, Shadowsocks, Hysteria2. Several of them can share port 443.
-  [Inbounds](inbounds.md)
+- **Connection types** — VLESS (REALITY, Vision, XHTTP, WebSocket, XDNS),
+  Trojan, VMess, Shadowsocks, Hysteria 2, NaïveProxy and Turnable.
+  [Requirements, ports and setup](inbounds.md)
 - **Second hop** — send all or some traffic through Cloudflare WARP, TOR, or
   another server added from a share link. [Routing](routing.md)
 - **Country templates** — sites of your own country are never opened from the
@@ -43,7 +43,7 @@ Debian) or `dnf -y install curl tar` (CentOS). Step by step:
 | I want to… | page |
 |---|---|
 | install and connect a phone | [Getting started](getting-started.md) |
-| choose a protocol | [Inbounds](inbounds.md) |
+| choose and set up a connection | [Connection types](inbounds.md) |
 | send some sites through another server | [Routing](routing.md) |
 | look up a command | [Commands](commands.md) |
 | roll back a change, update, uninstall | [Maintenance](maintenance.md) |
