@@ -58,7 +58,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall geo xdns vpn update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vpn update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
@@ -139,6 +139,7 @@ xvei - a simple Xray server setup manager
                         --dest takes the VK call link)
   xvei remove-inbound <tag>
   xvei inbound-mode <tag> xray|native
+  xvei turnable-vk [init|enable|disable|status]  optional VK community bot
   xvei add-outbound   <warp|tor|LINK ...> [--tag T]
        LINK: vless:// vmess:// trojan:// ss:// socks5:// http:// share link
              (quote it: it contains &)
@@ -203,6 +204,7 @@ case "$cmd" in
     add-inbound)         _apply_after add-inbound "$@" ;;
     remove-inbound)      _apply_after remove-inbound "$@" ;;
     inbound-mode)        _apply_after inbound-mode "$@" ;;
+    turnable-vk)         turnable_vk_command "$@" ;;
     add-outbound)        _apply_after add-outbound "$@" ;;
     remove-outbound)     _apply_after remove-outbound "$@" ;;
     rule)                _apply_after rule "$@" ;;

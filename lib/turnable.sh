@@ -13,6 +13,16 @@ TURNABLE_UNIT="/etc/systemd/system/$TURNABLE_SERVICE.service"
 TURNABLE_SOCKS_SERVICE="xvei-turnable-socks"
 TURNABLE_SOCKS_UNIT="/etc/systemd/system/$TURNABLE_SOCKS_SERVICE.service"
 
+turnable_locked() (
+    local previous_umask
+    previous_umask="$(umask)"
+    umask 077
+    exec 9>>/run/xvei-turnable.lock || return 1
+    flock -x 9 || return 1
+    umask "$previous_umask"
+    "$@"
+)
+
 turnable_socks_up() {
     local port="$1" python
     [[ "$port" =~ ^[0-9]+$ ]] || return 1
@@ -76,22 +86,34 @@ turnable_ensure_keys() {
 
 # turnable_apply <rendered-config-file|"">  -- called by apply.sh
 turnable_apply() {
+    turnable_locked _turnable_apply "$@"
+}
+
+_turnable_apply() {
     local newcfg="$1"
     if [ -z "$newcfg" ] || [ ! -s "$newcfg" ]; then
-        turnable_down
+        _turnable_down
         return
     fi
-    local grp mode port dependency=""
+    local grp mode port dependency="" staged python
     grp="$(id -gn nobody 2>/dev/null || echo nogroup)"
-    mkdir -p "$TURNABLE_DIR"
+    mkdir -p "$TURNABLE_DIR" || return 1
+    if [ -f "$TURNABLE_DIR/.vk-call.json" ]; then
+        python="$(find_python)" || return 1
+        "$python" "$PYENGINE/turnable_control.py" merge-call "$newcfg" || return 1
+    fi
     read -r mode port <<< "$(py turnable-info mode native_port)"
     if [ "$mode" = native ]; then
         turnable_socks_up "$port" || return 1
         dependency="Wants=$TURNABLE_SOCKS_SERVICE.service
 After=$TURNABLE_SOCKS_SERVICE.service"
     fi
-    install -m 640 -g "$grp" "$newcfg" "$TURNABLE_CONFIG"
-    cat > "$TURNABLE_UNIT" <<EOF
+    staged="$(mktemp "$TURNABLE_CONFIG.XXXXXX")" || return 1
+    if ! install -m 640 -g "$grp" "$newcfg" "$staged" || ! mv -fT "$staged" "$TURNABLE_CONFIG"; then
+        rm -f "$staged"
+        return 1
+    fi
+    cat > "$TURNABLE_UNIT" <<EOF || return 1
 [Unit]
 Description=Turnable tunnel server (managed by xvei)
 After=network-online.target
@@ -111,13 +133,15 @@ NoNewPrivileges=true
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl daemon-reload
-    mark_managed turnable
-    systemctl enable "$TURNABLE_SERVICE" >/dev/null 2>&1 || true
-    systemctl restart "$TURNABLE_SERVICE"
-    if ! check_service "$TURNABLE_SERVICE"; then
-        warn "Turnable failed to start; check: journalctl -u $TURNABLE_SERVICE -n40"
-        return 1
+    systemctl daemon-reload && mark_managed turnable || return 1
+    if [ -f "$TURNABLE_DIR/.vk-stopped" ]; then
+        systemctl disable --now "$TURNABLE_SERVICE" || return 1
+    else
+        systemctl enable "$TURNABLE_SERVICE" >/dev/null 2>&1 || true
+        if ! systemctl restart "$TURNABLE_SERVICE" || ! check_service "$TURNABLE_SERVICE"; then
+            warn "Turnable failed to start; check: journalctl -u $TURNABLE_SERVICE -n40"
+            return 1
+        fi
     fi
     if [ "$mode" != native ]; then turnable_socks_down || return 1; fi
     turnable_check_link
@@ -131,8 +155,13 @@ turnable_check_link() {
 }
 
 turnable_down() {
+    turnable_locked _turnable_down
+}
+
+_turnable_down() {
     [ -f "$TURNABLE_UNIT" ] || return 0
     xvei_owns turnable || return 0
+    turnable_vk_remove || return 1
     systemctl disable --now "$TURNABLE_SERVICE" 2>/dev/null || true
     turnable_socks_down || return 1
     rm -f "$TURNABLE_UNIT"

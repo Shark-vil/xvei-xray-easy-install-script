@@ -122,7 +122,7 @@ _remove_all() {
         log "stopping services"
         systemctl disable --now xray.service 2>/dev/null || true
         hy2_remove_pkg
-        turnable_down
+        turnable_down || return 1
         naive_down || return 1
         warp_down
         tor_down
@@ -164,6 +164,7 @@ xvei_remove() {
     fi
 
     if [ "$mode" = self ]; then
+        turnable_locked turnable_vk_remove || return 1
         cert_hook_standalone
     else
         _remove_all "$packages" "$assume_yes" || return 1

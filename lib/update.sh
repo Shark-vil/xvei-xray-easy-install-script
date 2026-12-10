@@ -121,13 +121,17 @@ _update_hy2() {
     fi
 }
 
+_update_turnable() {
+    turnable_install && systemctl try-restart "$TURNABLE_SERVICE"
+}
+
 _apply_updates() {
     local c rc=0
     for c in "${_UPD[@]}"; do
         case "$c" in
             xray)      _update_xray || rc=1 ;;
             hysteria2) _update_hy2 ;;
-            turnable)  turnable_install && systemctl try-restart "$TURNABLE_SERVICE" || rc=1 ;;
+            turnable)  turnable_locked _update_turnable || rc=1 ;;
             naive)     naive_install update && systemctl try-restart "$NAIVE_SERVICE" || rc=1 ;;
             xdns)      xdns_apply update || rc=1 ;;
             geo)       xray_update_geo || rc=1 ;;
