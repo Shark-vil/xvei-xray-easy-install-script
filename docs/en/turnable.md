@@ -41,30 +41,53 @@ from `xvei links turnable`.
 If Turnable prints a local CAPTCHA address, open it in a browser on the
 client device and complete the check.
 
-## Optional VK bot
+## VK bot (optional)
 
-1. Enable community messages, **Bots Long Poll API**, and the `message_new`
-   event in VK. Select API version `5.199` and create a community access token
-   with messaging and document access.
-2. Run `sudo xvei turnable-vk init` on the server. In
-   `/etc/turnable/vk-bot.json`, set numeric `group_id` and `user_id`, the
-   community `token`, and `zip_password`. Only the configured user can send
-   commands in a direct conversation with the community.
-3. Run `sudo xvei turnable-vk enable`. Run it again to reload edited settings.
-   Check or disable the bot with `sudo xvei turnable-vk status` or
-   `sudo xvei turnable-vk disable`.
+### Setup
 
-Send `start`, `stop`, or a single public VK call link. `stop` stops Turnable
-and disables startup across reboots and `xvei apply`. A new link updates the
-configuration and sends the archive even while stopped. Send `start` to
-bring the tunnel back up.
+**In VK**, enable community messages and Bots Long Poll API. Select API version `5.199`, enable the `message_new` event, and create a community token with access to messages and documents.
 
-The bot replies with `✓` or `×`. After a call link changes, it sends
-`config.zip` as an attachment without text. The AES-256 ZIP contains only
-the Turnable client file `config.json`. Extract it with a ZIP AES-compatible
-archiver and run `turnable client -l 127.0.0.1:1080 config.json`. In `xray`
-mode, keep using your existing VLESS client settings. If VK cannot deliver
-the archive, use `xvei links turnable` on the server to get the client link.
+**On the server**, create the settings file.
+
+```bash
+sudo xvei turnable-vk init
+sudoedit /etc/turnable/vk-bot.json
+```
+
+Replace the example IDs, token, and archive password with your own.
+
+```json
+{
+  "group_id": 123456789,
+  "user_id": 987654321,
+  "token": "COMMUNITY_TOKEN",
+  "zip_password": "ARCHIVE_PASSWORD"
+}
+```
+
+```bash
+sudo xvei turnable-vk enable   # Enable or reload settings
+sudo xvei turnable-vk status   # Check status
+sudo xvei turnable-vk disable  # Disable the bot
+```
+
+### VK commands
+
+Send a direct message to the community from the configured `user_id` account.
+
+| Message | Action | Reply |
+| --- | --- | --- |
+| `start` | Start Turnable | `✓` |
+| `stop` | Stop Turnable and disable autostart | `✓` |
+| `https://vk.com/call/join/…` | Switch to a new call | `config.zip` |
+
+On error, the bot replies `×`. After `stop`, a new link updates the config. Send `start` to bring the tunnel back up.
+
+Extract `config.zip` with a ZIP AES-compatible archiver and run the client from the folder containing `config.json`.
+
+```bash
+turnable client -l 127.0.0.1:1080 config.json
+```
 
 ## Updates and logs
 
