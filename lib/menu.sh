@@ -6,6 +6,7 @@ _menu_apply_if_changed() {
     local rc=$1
     case $rc in
         0) apply_all ;;
+        3) xdns_apply ;;
         2) log "no changes" ;;
         *) err "operation failed" ;;
     esac
@@ -54,6 +55,9 @@ menu_status() {
     _svc_line NaiveProxy "$NAIVE_SERVICE.service"
     _svc_line nginx nginx.service
     _svc_line tor tor.service
+    if _xdns_owned "$XDNS_CONTAINER"; then
+        docker inspect -f '  XDNS {{index .Config.Labels "org.xvei.xray.version"}}: {{.State.Status}}' "$XDNS_CONTAINER"
+    fi
     if command -v docker >/dev/null 2>&1 \
         && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$WARP_CONTAINER"; then
         if docker ps --format '{{.Names}}' | grep -qx "$WARP_CONTAINER"; then
@@ -92,7 +96,7 @@ main_menu() {
         ui_opt 8 "config.json"
         ui_group "Maintenance"
         ui_opt 9 "Firewall" "open ports / lockdown (optional)"
-        ui_opt 10 "Updates" "xvei / xray / hysteria2 / turnable / naive / geo data"
+        ui_opt 10 "Updates" "xvei / xray / hysteria2 / turnable / naive / XDNS / geo data"
         ui_opt 11 "Backups" "view / compare / roll back / back up now"
         ui_opt 12 "Uninstall xvei"
         ui_opt 13 "Geodata" "default / v2fly / RunetFreedom / Loyalsoldier / Iran"

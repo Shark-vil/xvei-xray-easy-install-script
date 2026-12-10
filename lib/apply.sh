@@ -108,5 +108,6 @@ apply_all() {
     py set-meta --server-ip "$(server_ip)" >/dev/null 2>&1 || true
 
     [ "$service_rc" -eq 0 ] || return 1
+    xdns_apply || return 1
     ok "applied. Xray config: $XRAY_CONFIG"
 }

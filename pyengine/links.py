@@ -15,6 +15,7 @@ import routing
 import state as st
 import util
 import xrayconf as xc
+import xdns
 
 # local port the Turnable client listens on (`turnable client -l 127.0.0.1:1080`)
 TURNABLE_CLIENT_PORT = 1080
@@ -60,6 +61,9 @@ def _hysteria2_link(data: dict, rec: dict) -> str:
 def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | None:
     """[(client name, link)] of an inbound; None if there is no such inbound."""
     ib = xc.find_inbound(cfg, tag)
+    dns = st.service(data, cfg, xdns.KIND)
+    if dns and dns["tag"] == tag:
+        return [("", xdns.share_link(dns))] if dns.get("encryption") else []
     hy = st.service(data, cfg, "hysteria2")
     if hy and hy["tag"] == tag:
         return [("", _hysteria2_link(data, hy))]
@@ -117,7 +121,9 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
             continue
         found = inbound_links(data, cfg, t) or []
         if not found:
-            print(util.paint(f"  no link: {(_note(data, cfg, ib) if ib else '') or 'unknown'}", util.DIM))
+            reason = ("apply XDNS first" if st.owned_type(data, t) == xdns.KIND
+                      else (_note(data, cfg, ib) if ib else "") or "unknown")
+            print(util.paint(f"  no link: {reason}", util.DIM))
         for i, (name, link) in enumerate(found):
             if i:
                 print()
@@ -149,6 +155,7 @@ def full_config(cfg: dict, link: str) -> dict:
         rules.append({"type": "field", "outboundTag": "direct",
                       "domain": list(routing.POPULAR_DOMAINS)})
     proxy, _name = proxylinks.parse(link)
+    dns_tunnel = (proxy.get("streamSettings") or {}).get("method") == "mkcp"
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [
@@ -158,8 +165,8 @@ def full_config(cfg: dict, link: str) -> dict:
         ],
         "outbounds": [
             {"tag": "proxy", **proxy},
-            {"protocol": "freedom", "tag": "direct"},
-            {"protocol": "blackhole", "tag": "block"},
+            *([] if dns_tunnel else [{"protocol": "freedom", "tag": "direct"},
+                                     {"protocol": "blackhole", "tag": "block"}]),
         ],
-        "routing": {"domainStrategy": "IPIfNonMatch", "rules": rules},
+        **({} if dns_tunnel else {"routing": {"domainStrategy": "IPIfNonMatch", "rules": rules}}),
     }

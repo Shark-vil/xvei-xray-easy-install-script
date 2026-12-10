@@ -93,6 +93,14 @@ _check_naive() {
     _upd_cmp naive "${cur#v}" "${latest#v}"
 }
 
+_check_xdns() {
+    _xdns_owned "$XDNS_CONTAINER" || return 0
+    local cur latest
+    cur="$(docker inspect -f '{{index .Config.Labels "org.xvei.xray.version"}}' "$XDNS_CONTAINER")"
+    latest="$(xdns_release)"
+    _upd_cmp xdns "${cur#v}" "${latest#v}"
+}
+
 _update_xray() {
     log "updating xray-core"
     bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install -u root || { err "xray update failed"; return 1; }
@@ -121,6 +129,7 @@ _apply_updates() {
             hysteria2) _update_hy2 ;;
             turnable)  turnable_install && systemctl try-restart "$TURNABLE_SERVICE" || rc=1 ;;
             naive)     naive_install update && systemctl try-restart "$NAIVE_SERVICE" || rc=1 ;;
+            xdns)      xdns_apply update || rc=1 ;;
             geo)       xray_update_geo || rc=1 ;;
         esac
     done
@@ -144,6 +153,7 @@ check_updates() {
     _check_hy2
     _check_turnable
     _check_naive
+    _check_xdns
     _geo_check
     echo
 

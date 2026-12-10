@@ -1,7 +1,7 @@
 """Parse share links into Xray outbound objects (for custom outbounds).
 
 Supported:
-  vless://   tcp / ws / grpc / xhttp / httpupgrade over none / tls / reality
+  vless://   tcp / ws / grpc / xhttp / httpupgrade, and mKCP with XDNS
   vmess://   v2rayN base64 JSON or the URL form, same transports
   trojan://  same transports, tls by default
   ss://      SIP002 (base64 or plain userinfo) and the legacy all-base64 form
@@ -66,11 +66,11 @@ def describe(ob: dict) -> str:
     """Short human summary, e.g. 'vless example.com:443 ws/tls'."""
     proto = ob.get("protocol", "?")
     settings = ob.get("settings", {})
-    srv = (settings.get("vnext") or settings.get("servers") or [{}])[0]
+    srv = (settings.get("vnext") or settings.get("servers") or [settings])[0]
     out = f"{proto} {srv.get('address', '?')}:{srv.get('port', '?')}"
     stream = ob.get("streamSettings")
     if stream:
-        out += f" {stream.get('network', 'tcp')}/{stream.get('security', 'none')}"
+        out += f" {stream.get('method') or stream.get('network', 'tcp')}/{stream.get('security', 'none')}"
     return out
 
 
@@ -171,6 +171,13 @@ def _vless(link: str) -> tuple[dict, str]:
     if not uid:
         util.die("vless link has no user id")
     q = _query(u)
+    if q.get("type", "").lower() in ("kcp", "mkcp"):
+        settings = _xdns_stream(q)
+        return {
+            "protocol": "vless",
+            "settings": {"address": host, "port": port, "id": uid, "encryption": q["encryption"]},
+            "streamSettings": settings,
+        }, _name(u)
     user: dict = {"id": uid, "encryption": q.get("encryption") or "none"}
     if q.get("flow"):
         user["flow"] = q["flow"]
@@ -178,6 +185,23 @@ def _vless(link: str) -> tuple[dict, str]:
           "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
           "streamSettings": _stream(q, host)}
     return ob, _name(u)
+
+
+def _xdns_stream(q: dict) -> dict:
+    if (q.get("security", "none") != "none" or q.get("flow")
+            or not q.get("encryption", "").startswith("mlkem768x25519plus.")):
+        util.die("VLESS XDNS requires VLESS Encryption and no TLS, REALITY or Vision")
+    try:
+        fm = json.loads(q.get("fm", ""))
+        udp = fm["udp"]
+        mask = udp[0]
+        if (len(udp) != 1 or fm.get("tcp") or mask["type"] != "xdns"
+                or not mask["settings"]["domains"] or not mask["settings"]["resolvers"]):
+            raise ValueError
+        kcp = {key: int(q[key]) for key in ("mtu", "tti") if key in q}
+    except (ValueError, KeyError, TypeError, IndexError):
+        util.die("VLESS mKCP requires a valid XDNS FinalMask with domains and resolvers")
+    return {"method": "mkcp", "security": "none", "kcpSettings": kcp, "finalmask": fm}
 
 
 def _vmess_out(host: str, port: int, uid: str, aid: str, scy: str, q: dict) -> dict:

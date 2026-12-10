@@ -20,6 +20,7 @@ import sites
 import state as st
 import util
 import xrayconf as xc
+import xdns
 
 
 # lib/hysteria2.sh touches this when xvei itself set up Hysteria2
@@ -73,7 +74,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
     tag = opts.get("tag") or ibmod.default_tag(itype)
     if tag in xc.tags(cfg) or tag in data["owned"]["inbounds"]:
         util.die(f"tag {tag!r} is already used in config.json (pick another with --tag)")
-    if itype in st.SERVICES and st.service(data, cfg, itype):
+    if itype in st.EXTERNAL_INBOUNDS and st.service(data, cfg, itype):
         util.die(f"{itype} is already set up ({data[itype]['tag']}); remove it first")
     if (itype == "hysteria2" and os.path.exists("/etc/hysteria/config.yaml")
             and not os.path.exists(HY2_MARKER)):
@@ -126,6 +127,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             ib["port"] = 443
     elif itype == "shadowsocks":
         port = int(opts.get("port") or util.prompt("Shadowsocks port", "5465"))
+        if port == 53 and st.service(data, cfg, xdns.KIND):
+            util.die("port 53/udp is already used by XDNS")
         if port in used:
             util.die(f"port {port} is already used by {_port_owner(cfg, port)}")
         method = opts.get("method") or util.choose(
@@ -136,6 +139,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         port = int(opts.get("port") or util.prompt("Hysteria2 UDP port", "443"))
         if port == (st.service(data, cfg, "turnable") or {}).get("port"):
             util.die(f"port {port}/udp is already used by Turnable")
+        if port == 53 and st.service(data, cfg, xdns.KIND):
+            util.die("port 53/udp is already used by XDNS")
         socks_port = 10808
         while socks_port in used:
             socks_port += 1
@@ -147,6 +152,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         util.warn("Turnable is UNSTABLE and NOT anonymous: VK relays the traffic "
                   "and sees this server's real IP address; VK can break it at any time.")
         port = int(opts.get("port") or util.prompt("Turnable UDP port", "56000"))
+        if port == 53 and st.service(data, cfg, xdns.KIND):
+            util.die("port 53/udp is already used by XDNS")
         if port in used:
             util.die(f"port {port} already used")
         raw = opts.get("dest") or util.prompt(
@@ -159,6 +166,14 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             local_port += 1
         ib.update(port=port, call_id=call_id, local_port=local_port,
                   turnable_uuid=util.new_uuid(), peers=5)
+    elif itype == xdns.KIND:
+        if opts.get("port") not in (None, xdns.PORT):
+            util.die("XDNS needs UDP port 53 for DNS delegation")
+        if ("53/udp" in st.public_ports(data, cfg)
+                or any(xc.port_of(obj) == 53 and obj.get("protocol") == "shadowsocks"
+                       for obj in xc.inbounds(cfg))):
+            util.die("port 53/udp is already used by another inbound")
+        xdns.configure(ib, data, opts)
     elif itype == "naive":
         naiveconf.validate_domain(data.get("domain"))
         tcp_ports = xc.used_ports(cfg)
@@ -190,7 +205,7 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
     if itype in st.SERVICES:
         mode = mode or "xray"
     ib = _new_record(data, cfg, itype, opts)
-    obj = ibmod.build(ib, data) if mode != "native" else None
+    obj = ibmod.build(ib, data) if mode != "native" and itype != xdns.KIND else None
 
     if itype in ibmod.SOCKETS and not ib.get("standalone"):
         sock = _free_socket(cfg, ibmod.SOCKETS[itype])
@@ -224,6 +239,8 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
             "tag", "port", "call_id", "local_port", "turnable_uuid", "peers", "uuid")}
     elif itype == "naive":
         data["naive"] = {k: ib[k] for k in ("tag", "port", "socks_port", "password")}
+    elif itype == xdns.KIND:
+        data[itype] = {**ib, "mode": "native"}
     if itype in st.SERVICES:
         data[itype]["mode"] = mode
         if itype == "turnable" and mode == "native":
@@ -285,7 +302,7 @@ def set_inbound_mode(data: dict, cfg: dict, tag: str, mode: str) -> bool:
 
 
 def remove_inbound(data: dict, cfg: dict, tag: str) -> bool:
-    for kind in st.SERVICES:
+    for kind in st.EXTERNAL_INBOUNDS:
         rec = st.service(data, cfg, kind)
         if rec and rec["tag"] == tag and rec.get("mode") == "native":
             data[kind] = None
@@ -596,6 +613,7 @@ _INBOUND_CHOICES = [
     ("vless-ws", "VLESS WebSocket (fallback on :443)"),
     ("vless-xhttp-reality", "VLESS XHTTP + REALITY (site masquerade, no domain)"),
     ("vless-xhttp-tls", "VLESS XHTTP + TLS certificate"),
+    (xdns.KIND, "VLESS XDNS (DNS tunnel, UDP :53)"),
     ("trojan-tcp", "Trojan (TCP, shares :443 via fallback, legacy)"),
     ("trojan-ws", "Trojan WebSocket (fallback on :443, legacy)"),
     ("vmess-ws", "VMess WebSocket (fallback on :443, legacy)"),

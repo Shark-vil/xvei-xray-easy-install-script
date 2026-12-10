@@ -97,7 +97,7 @@ GeoSite Expanded от XTLS.
 
 ## Мониторинг
 
-`sudo xvei monitor` проверяет настроенные службы, порты, контейнер WARP,
+`sudo xvei monitor` проверяет настроенные службы, порты, контейнеры WARP и XDNS,
 SOCKS/HTTP-прокси, сертификаты и сайт. Код выхода `1` означает сбой.
 Для автоматических запусков добавьте `/usr/local/bin/xvei monitor` в
 crontab root с нужным интервалом.

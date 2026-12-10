@@ -4,7 +4,7 @@ config.json is the source of truth for everything Xray runs (see
 xrayconf.py). This file only keeps the domain, e-mail, server IP and
 certificate, the camouflage site, which inbounds and services xvei created
 itself (so it never tears down someone else's nginx, WARP or Hysteria2), and
-the parameters of Hysteria2, Turnable and NaiveProxy, which run from their own configs.
+the parameters of Hysteria2, Turnable, NaiveProxy and XDNS, which have their own configs.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ INBOUND_TYPES = (
     "vless-ws",
     "vless-xhttp-reality",
     "vless-xhttp-tls",
+    "vless-xdns",
     "trojan-tcp",
     "trojan-ws",
     "vmess-ws",
@@ -31,6 +32,7 @@ INBOUND_TYPES = (
     "naive",
 )
 SERVICES = ("hysteria2", "turnable", "naive")
+EXTERNAL_INBOUNDS = SERVICES + ("vless-xdns",)
 SERVICE_MODES = ("xray", "native")
 PRIVATE_DESTINATIONS = (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
@@ -75,6 +77,7 @@ def blank_state() -> dict:
         "turnable": None,
         # {"tag", "port", "socks_port", "password"}
         "naive": None,
+        "vless-xdns": None,
         # display names from the share links outbounds were added from
         "outbound_names": {},
         # how many backups of config.json + state to keep (0: automatic off)
@@ -157,7 +160,7 @@ def service(data: dict, cfg: dict, name: str) -> dict | None:
 
 def inbound_rows(data: dict, cfg: dict) -> list[tuple[str, str]]:
     rows = [(ib.get("tag") or "(no tag)", xc.inbound_detail(ib)) for ib in xc.inbounds(cfg)]
-    for kind in SERVICES:
+    for kind in EXTERNAL_INBOUNDS:
         rec = service(data, cfg, kind)
         if rec and rec.get("mode") == "native":
             rows.append((rec["tag"], f"{kind} native :{rec['port']}"))
@@ -199,6 +202,8 @@ def needs(data: dict, cfg: dict) -> list[str]:
         out.append("hysteria2")
         if data["domain"]:
             out.append("cert")
+    if service(data, cfg, "vless-xdns"):
+        out.append("xdns")
     for name in ("warp", "tor"):
         if builtin_on(data, cfg, name):
             out.append(name)
@@ -220,7 +225,7 @@ def public_ports(data: dict, cfg: dict) -> list[str]:
         if ib.get("protocol") == "shadowsocks" or (
                 ib.get("protocol") == "socks" and settings.get("udp")):
             out.append(f"{port}/udp")
-    for name in SERVICES:
+    for name in EXTERNAL_INBOUNDS:
         rec = service(data, cfg, name)
         if rec and rec.get("port"):
             protocol = "tcp" if name == "naive" else "udp"

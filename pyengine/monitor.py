@@ -14,6 +14,7 @@ from urllib.parse import quote, urlsplit
 import state as st
 import util
 import xrayconf as xc
+import xdns
 
 CONFIG = "/etc/xvei/monitor.json"
 RUNTIME = "/var/lib/xvei/monitor"
@@ -86,6 +87,32 @@ def _warp():
     return res.returncode == 0 and status == "running", status
 
 
+def _xdns_container(listen):
+    fmt = '{{index .Config.Labels "org.xvei.service"}} {{.State.Status}}'
+    res = _run("docker", "inspect", "-f", fmt, xdns.CONTAINER)
+    owner, _, status = (res.stdout or "").strip().partition(" ")
+    if res.returncode or owner != "xdns" or not status:
+        return False, "managed container unavailable"
+    if status != "running":
+        return False, status
+    binding = _run("docker", "port", xdns.CONTAINER, f"{xdns.INNER_PORT}/udp")
+    if binding.returncode or binding.stdout.splitlines() != [f"{listen}:53"]:
+        return False, f"UDP 53 is not published on {listen}"
+    return True, f"running on {listen}:53/udp"
+
+
+def _restart_xdns():
+    try:
+        with open(xdns.LOCK, "a", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            label = '{{index .Config.Labels "org.xvei.service"}}'
+            res = _run("docker", "inspect", "-f", label, xdns.CONTAINER)
+            if res.returncode == 0 and res.stdout.strip() == "xdns":
+                _run("docker", "restart", xdns.CONTAINER, timeout=20)
+    except OSError:
+        pass
+
+
 def _proxy_address(outbound, server):
     scheme = "socks5h" if outbound["protocol"] == "socks" else "http"
     if scheme == "http" and (outbound.get("streamSettings") or {}).get("security") == "tls":
@@ -148,6 +175,11 @@ def _checks(data, cfg, probe_url):
         yield f"Listener {port}/{proto}", partial(_listener, port, proto), repair
     if "warp" in needs:
         yield "WARP container", _warp, "warp-xray"
+    dns = st.service(data, cfg, xdns.KIND)
+    if dns:
+        yield "XDNS container", partial(_xdns_container, dns["listen"]), xdns.CONTAINER
+        yield "XDNS listener", partial(xdns.listener, dns), None
+        yield "XDNS delegation", partial(xdns.delegation, dns), None
     good = {str(code) for code in range(200, 400)}
     for out in xc.outbounds(cfg):
         if out.get("protocol") not in ("socks", "http"):
@@ -285,6 +317,8 @@ def _monitor(settings):
                 util.log(f"attempting to restart {repair}")
                 if repair == "warp-xray":
                     _run("docker", "restart", repair, timeout=20)
+                elif repair == xdns.CONTAINER:
+                    _restart_xdns()
                 else:
                     _run("systemctl", "restart", repair, timeout=20)
     current = {}

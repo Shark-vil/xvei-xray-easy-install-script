@@ -64,7 +64,7 @@ _plan_self() {
     _xvei_code_note
     ui_group "Kept and still running as now"
     ui_li "Xray and $XRAY_CONFIG"
-    ui_li "nginx and the site, WARP, TOR, Hysteria2, Turnable, NaiveProxy"
+    ui_li "nginx and the site, WARP, TOR, Hysteria2, Turnable, NaiveProxy, XDNS"
     ui_li "certificates, firewall rules"
     [ "$XVEI_ROOT" = "$INSTALL_DIR" ] || ui_li "the git clone $XVEI_ROOT (delete it yourself if you like)"
     echo
@@ -76,11 +76,11 @@ _plan_all() {
     ui_group "Removed"
     if state_exists && is_adopted; then
         ui_li "what xvei added to this adopted setup: WARP / TOR / Hysteria2 /"
-        ui_li "Turnable / NaiveProxy (only if xvei started them), its nginx site, certbot hooks"
+        ui_li "Turnable / NaiveProxy / XDNS (only if xvei started them), its nginx site, certbot hooks"
         ui_li "xvei state (you are asked whether to restore $XRAY_CONFIG.xvei-orig)"
     else
         ui_li "Xray (package, service, $XRAY_DIR including config.json)"
-        ui_li "Hysteria2, Turnable, NaiveProxy, the WARP container, TOR (whichever xvei set up)"
+        ui_li "Hysteria2, Turnable, NaiveProxy, XDNS, the WARP container, TOR (whichever xvei set up)"
         ui_li "xvei's nginx site, certbot hooks"
     fi
     _xvei_code_note
@@ -113,6 +113,7 @@ _remove_all() {
     local packages="$1" assume_yes="$2" pk
     # read before the teardown: the package list goes with the xvei files
     pk="$(_removable_pkgs | xargs)"
+    xdns_apply remove || return 1
     if state_exists && is_adopted; then
         remove_adopted || return 1
     else

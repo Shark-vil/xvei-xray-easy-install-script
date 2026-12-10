@@ -267,6 +267,7 @@ def default_tag(itype: str) -> str:
         "vless-ws": "vless_ws",
         "vless-xhttp-reality": "vless_reality",
         "vless-xhttp-tls": "vless_xhttp",
+        "vless-xdns": "xdns",
         "trojan-tcp": "trojan",
         "trojan-ws": "trojan_ws",
         "vmess-ws": "vmess_ws",

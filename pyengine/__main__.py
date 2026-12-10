@@ -29,6 +29,7 @@ import sites
 import state as st
 import util
 import xrayconf as xc
+import xdns
 
 HY2_CONFIG_DEFAULT = "/etc/hysteria/config.yaml"
 
@@ -85,6 +86,27 @@ def cmd_build(a) -> int:
         if naive is not None:
             util.atomic_write(a.naive_out, naive, mode=0o600)
             util.ok(f"wrote {a.naive_out}")
+    return 0
+
+
+def cmd_xdns(a) -> int:
+    data = _load()
+    rec = st.service(data, {}, xdns.KIND)
+    if rec is None:
+        util.die("no XDNS inbound configured")
+    if a.action == "keys":
+        if not rec.get("decryption") or not rec.get("encryption"):
+            xdns.set_keys(rec, sys.stdin.read())
+            st.save(data)
+    elif a.action == "config":
+        if not rec.get("decryption"):
+            util.die("XDNS encryption keys are missing")
+        print(json.dumps(xdns.server_config(rec), indent=2))
+    else:
+        check = xdns.delegation if a.action == "dns" else xdns.listener
+        ok, message = check(rec)
+        (util.ok if ok else util.err)(message)
+        return int(not ok)
     return 0
 
 
@@ -248,13 +270,20 @@ def cmd_set_meta(a) -> int:
 def cmd_add_inbound(a) -> int:
     data, cfg = _load(), _cfg()
     opts = {k: v for k, v in vars(a).items()
-            if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps", "mode") and v is not None}
-    return _finish(editor.add_inbound(data, cfg, a.type, **opts), data, cfg)
+            if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps", "mode",
+                     "tunnel_domain", "nameserver", "listen", "public_ip", "resolver") and v is not None}
+    external = a.type == xdns.KIND
+    if not external and opts.keys() & {"tunnel_domain", "nameserver", "listen", "public_ip", "resolver"}:
+        util.die("DNS delegation and resolver options only apply to vless-xdns")
+    rc = _finish(editor.add_inbound(data, cfg, a.type, **opts), data, None if external else cfg)
+    return 3 if external and rc == 0 else rc
 
 
 def cmd_remove_inbound(a) -> int:
     data, cfg = _load(), _cfg()
-    return _finish(editor.remove_inbound(data, cfg, a.tag), data, cfg)
+    external = st.owned_type(data, a.tag) == xdns.KIND
+    rc = _finish(editor.remove_inbound(data, cfg, a.tag), data, None if external else cfg)
+    return 3 if external and rc == 0 else rc
 
 
 def cmd_inbound_mode(a) -> int:
@@ -328,7 +357,11 @@ def cmd_menu(a) -> int:
     }.get(a.section)
     if fn is None:  # backups: restoring stages the config itself
         return 0 if backups.menu(data) else 2
-    return _finish(fn(data, cfg), data, cfg)
+    before = data.get(xdns.KIND)
+    changed = fn(data, cfg)
+    external = data.get(xdns.KIND) != before
+    rc = _finish(changed, data, None if external else cfg)
+    return 3 if external and rc == 0 else rc
 
 
 def cmd_site(a) -> int:
@@ -501,6 +534,7 @@ _WIZARD_TYPES = [
     ("vless-ws", "VLESS WebSocket"),
     ("vless-xhttp-reality", "VLESS XHTTP + REALITY"),
     ("vless-xhttp-tls", "VLESS XHTTP + TLS cert"),
+    (xdns.KIND, "VLESS XDNS (DNS tunnel, UDP :53)"),
     ("trojan-tcp", "Trojan (TCP, shares :443, legacy clients only)"),
     ("trojan-ws", "Trojan WebSocket (legacy clients only)"),
     ("vmess-ws", "VMess WebSocket (legacy clients only)"),
@@ -628,7 +662,16 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--tag")
     ai.add_argument("--up-mbps", dest="up_mbps", type=int)
     ai.add_argument("--down-mbps", dest="down_mbps", type=int)
+    ai.add_argument("--tunnel-domain")
+    ai.add_argument("--nameserver")
+    ai.add_argument("--listen")
+    ai.add_argument("--public-ip")
+    ai.add_argument("--resolver", action="append")
     ai.set_defaults(fn=cmd_add_inbound)
+
+    xd = sub.add_parser("xdns")
+    xd.add_argument("action", choices=("keys", "config", "dns", "listener"))
+    xd.set_defaults(fn=cmd_xdns)
 
     ri = sub.add_parser("remove-inbound")
     ri.add_argument("tag")

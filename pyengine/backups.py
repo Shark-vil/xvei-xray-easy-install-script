@@ -124,9 +124,12 @@ def restore(bid: str) -> None:
     ones are backed up first, so a restore can be undone the same way."""
     b = load(bid)
     create(f"before restoring {bid}", force=True)
-    with open(xc.pending_path(), "w", encoding="utf-8") as fh:
-        fh.write(b.get("config") or "{}")
-    os.chmod(xc.pending_path(), 0o600)
+    if b.get("config") or os.path.exists(xc.config_path()):
+        with open(xc.pending_path(), "w", encoding="utf-8") as fh:
+            fh.write(b.get("config") or "{}")
+        os.chmod(xc.pending_path(), 0o600)
+    elif os.path.exists(xc.pending_path()):
+        os.remove(xc.pending_path())
     if b.get("state"):
         util.atomic_write(st.state_path(), b["state"], mode=0o600)
     util.ok(f"backup {bid} staged")

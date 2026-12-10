@@ -94,7 +94,7 @@ with `default` selected installs XTLS GeoIP Full and GeoSite Expanded.
 
 ## Monitoring
 
-`sudo xvei monitor` checks configured services, listeners, the WARP container,
+`sudo xvei monitor` checks configured services, listeners, the WARP and XDNS containers,
 SOCKS/HTTP proxies, certificates and the website. Exit code `1` indicates a
 failed check. Add `/usr/local/bin/xvei monitor` to root's crontab with the
 interval you want.

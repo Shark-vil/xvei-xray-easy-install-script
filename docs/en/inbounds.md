@@ -13,6 +13,7 @@ at once.
 | `vless-ws` | yes | 🟡 situational | WebSocket; for CDNs that only pass WebSocket |
 | `hysteria2` | optional | 🟡 situational | fast on poor connections; some networks slow down or block UDP |
 | `naive` | yes | 🟡 situational | [NaïveProxy](#naiveproxy) over HTTPS and HTTP/2 |
+| `vless-xdns` | delegated subdomain | ⚠️ experimental | [DNS tunnel](#xdns) using a dedicated Xray instance |
 | `trojan-tcp`, `trojan-ws` | yes | 🟠 legacy | deprecated in Xray; only for clients without VLESS |
 | `vmess-ws` | yes | 🟠 legacy | deprecated in Xray; the server clock must be accurate (±120 s) |
 | `shadowsocks` | no | 🔴 basic | simple and light; fewer features |
@@ -63,6 +64,43 @@ prints JSON for the [official NaïveProxy client](https://github.com/klzgrad/nai
 Browser requests to the NaïveProxy address show the [xvei site](site.md).
 Update the Caddy server via `xvei check-updates`. View its logs with
 `journalctl -u xvei-naive -n 50`.
+
+## VLESS XDNS { #xdns }
+
+XDNS carries traffic through a recursive DNS resolver. It requires a public
+IPv4, inbound UDP port 53 and a delegated subdomain. For example, add
+`xdns-ns.example.com A <server IPv4>` and
+`t.example.com NS xdns-ns.example.com` at the parent DNS provider. In
+Cloudflare, set the A record to **DNS only**.
+
+```bash
+xvei add-inbound vless-xdns --tunnel-domain t.example.com --public-ip <IPv4>
+xvei xdns status
+xvei links xdns
+xvei qr xdns
+xvei client-config xdns > xdns-client.json
+```
+
+The install wizard and **Inbounds** menu also offer XDNS. The client profile
+defaults to Yandex DNS at `77.88.8.8` and `77.88.8.1`. Repeat
+`--resolver <IPv4>` to set your own list. Use `--nameserver` if your NS
+record names another host. Behind NAT, select the local address with
+`--listen <IPv4>` and forward UDP port 53 to it.
+
+XVEI runs the `xvei-xdns` container with its own Xray and direct egress.
+Startup requires an official stable release containing
+[ded8443](https://github.com/XTLS/Xray-core/commit/ded8443). If XVEI
+cannot confirm compatibility, it saves the settings. Run `xvei apply`
+when a compatible release is available. Update with `xvei xdns update`
+or `xvei check-updates`. View logs with `docker logs xvei-xdns`.
+Docker publishes the port through its own firewall rules, so also check
+inbound UDP 53 in your hosting provider's firewall.
+
+Import the share link into [Throne](https://throneproj.github.io/advanced/dns_tunnels/#xdns),
+or use the JSON with a compatible Xray client. Treat both as credentials.
+`xvei xdns status` checks the container, local XDNS response and DNS
+delegation. Verify end-to-end access through the resolver from your
+client network. Speed and availability depend on that resolver.
 
 ## Standalone mode
 

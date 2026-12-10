@@ -58,7 +58,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall geo update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall geo xdns update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
@@ -104,6 +104,7 @@ _apply_after() {
     local rc=$?
     case $rc in
         0) apply_all ;;
+        3) xdns_apply ;;
         2) log "no change" ;;
         *) exit "$rc" ;;
     esac
@@ -119,7 +120,7 @@ xvei - a simple Xray server setup manager
   xvei apply               regenerate + validate + restart from the current state
 
   xvei add-inbound  <type> [--port N] [--dest SNI] [--method M] [--mode xray|native]
-       types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls
+       types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls vless-xdns
               trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
                         --dest takes the VK call link)
@@ -143,6 +144,9 @@ xvei - a simple Xray server setup manager
 
   xvei links [tag]         print client share links
   xvei qr <tag> [client]   print a QR code for one inbound (client: name or number)
+  xvei xdns [status | update]
+       add with: xvei add-inbound vless-xdns --tunnel-domain <name> --public-ip <IPv4>
+       options: --nameserver <name> --listen <IPv4> --resolver <IPv4> (repeatable)
   xvei client-config <tag> print the Xray or NaiveProxy client config
   xvei status              services + active template
   xvei show-config [file]  print config.json (JSON5, comments kept) readably
@@ -156,7 +160,7 @@ xvei - a simple Xray server setup manager
                            change: list (10 a page, 1 = newest), view, compare with
                            the current config, roll back; keep N (default 20,
                            0 = automatic backups off)
-  xvei check-updates       compare xvei / xray / hysteria2 / turnable / naive / geo data with the
+  xvei check-updates       compare xvei / xray / hysteria2 / turnable / naive / XDNS / geo data with the
                            latest releases and offer to update
   xvei update-geo          refresh geoip/geosite
   xvei geo status          show the active geodata source
@@ -188,6 +192,12 @@ case "$cmd" in
                          else _apply_after site "$@"; fi ;;
     set-meta)            _apply_after set-meta "$@" ;;
     links)               py show-links ${1:+--tag "$1"} ;;
+    xdns)                require_root
+                         case "${1:-status}" in
+                             status) xdns_status ;;
+                             update) xdns_apply update ;;
+                             *)      die "usage: xvei xdns [status|update]" ;;
+                         esac ;;
     qr)                  [ -n "${1:-}" ] || die "usage: xvei qr <tag> [client]"
                          picked="$(py link "$1" ${2:+--client "$2"} --label)" || exit 1
                          qr_show "${picked%%$'\t'*}" "${picked#*$'\t'}" ;;
