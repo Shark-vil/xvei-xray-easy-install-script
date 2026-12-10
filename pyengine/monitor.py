@@ -129,14 +129,52 @@ def _proxy_address(outbound, server):
     return f"{scheme}://{auth}{address}:{server['port']}"
 
 
+def _routed_outbounds(cfg):
+    outbounds = xc.outbounds(cfg)
+    routing = cfg.get("routing") or {}
+    if routing.get("script"):
+        # A Lua routing script can select outbound tags at runtime.
+        return outbounds
+
+    rules = xc.rules_view(cfg)
+    tags = {rule["outboundTag"] for rule in rules if rule.get("outboundTag")}
+    balancers = {rule["balancerTag"] for rule in rules
+                 if not rule.get("outboundTag") and rule.get("balancerTag")}
+    for balancer in routing.get("balancers") or []:
+        if balancer.get("tag") not in balancers:
+            continue
+        if balancer.get("fallbackTag"):
+            tags.add(balancer["fallbackTag"])
+        prefixes = tuple(balancer.get("selector") or [])
+        tags.update(out["tag"] for out in outbounds
+                    if out.get("tag") and out["tag"].startswith(prefixes))
+
+    by_tag = {out["tag"]: idx for idx, out in enumerate(outbounds) if out.get("tag")}
+    pending = ([0] if outbounds else []) + [by_tag[tag] for tag in tags if tag in by_tag]
+    routed = set()
+    while pending:
+        idx = pending.pop()
+        if idx in routed:
+            continue
+        routed.add(idx)
+        out = outbounds[idx]
+        sockopt = (out.get("streamSettings") or {}).get("sockopt") or {}
+        for tag in ((out.get("proxySettings") or {}).get("tag"), sockopt.get("dialerProxy")):
+            if tag in by_tag:
+                pending.append(by_tag[tag])
+    return [out for idx, out in enumerate(outbounds) if idx in routed]
+
+
 def _checks(data, cfg, probe_url):
     needs = st.needs(data, cfg)
+    routed = _routed_outbounds(cfg)
+    routed_tags = {out.get("tag") for out in routed}
     units = {}
     if "xray" in needs:
         units["Xray"] = "xray.service"
     if "naive" in needs or any(t in st.TLS_TYPES for t in st.owned_present(data, cfg).values()):
         units["nginx"] = "nginx.service"
-    if "tor" in needs:
+    if "tor" in needs and st.builtin_tag("tor") in routed_tags:
         units["Tor"] = next((name for name in ("tor@default.service", "tor.service")
                              if _run("systemctl", "cat", name).returncode == 0), "tor.service")
     services = {"hysteria2": ("Hysteria2", "hysteria-server.service", "udp"),
@@ -173,7 +211,7 @@ def _checks(data, cfg, probe_url):
     for (port, proto), unit in ports.items():
         repair = None if unit == "xray.service" and data.get("adopted") else unit
         yield f"Listener {port}/{proto}", partial(_listener, port, proto), repair
-    if "warp" in needs:
+    if "warp" in needs and st.builtin_tag("warp") in routed_tags:
         yield "WARP container", _warp, "warp-xray"
     dns = st.service(data, cfg, xdns.KIND)
     if dns:
@@ -181,7 +219,7 @@ def _checks(data, cfg, probe_url):
         yield "XDNS listener", partial(xdns.listener, dns), None
         yield "XDNS delegation", partial(xdns.delegation, dns), None
     good = {str(code) for code in range(200, 400)}
-    for out in xc.outbounds(cfg):
+    for out in routed:
         if out.get("protocol") not in ("socks", "http"):
             continue
         for idx, server in enumerate((out.get("settings") or {}).get("servers") or [], 1):

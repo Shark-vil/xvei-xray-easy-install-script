@@ -102,7 +102,9 @@ with `default` selected installs XTLS GeoIP Full and GeoSite Expanded.
 ## Monitoring
 
 `sudo xvei monitor` checks configured services, listeners, the WARP and XDNS containers,
-SOCKS/HTTP proxies, certificates and the website. Exit code `1` indicates a
+SOCKS/HTTP proxies, certificates and the website. Outbound checks cover the
+first outbound (Xray's default), routing targets, active balancers and proxy
+chains. With Lua routing, the monitor checks all outbounds. Exit code `1` indicates a
 failed check. Add `/usr/local/bin/xvei monitor` to root's crontab with the
 interval you want.
 
