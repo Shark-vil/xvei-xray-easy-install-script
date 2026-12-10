@@ -1,6 +1,6 @@
 # Turnable
 
-Turnable is experimental. Availability and speed can vary. The VPS public IP
+[Turnable](https://github.com/TheAirBlow/Turnable) is experimental. Availability and speed can vary. The VPS public IP
 is visible to network participants.
 
 ## On the server
