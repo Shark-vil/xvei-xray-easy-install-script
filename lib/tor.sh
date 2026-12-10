@@ -10,6 +10,17 @@ tor_up() {
     ok "tor running (SOCKS5 127.0.0.1:9050)"
 }
 
+tor_update() {
+    command -v tor >/dev/null || die "Tor is not installed"
+    detect_pkg
+    case "$_PKG" in
+        apt-get) pkg_update && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade tor ;;
+        dnf|yum) "$_PKG" upgrade -y tor ;;
+        zypper) zypper --non-interactive update tor ;;
+        pacman) die "Tor updates on Arch Linux require a full system upgrade" ;;
+    esac
+}
+
 tor_down() {
     command -v tor >/dev/null 2>&1 || return 0
     xvei_owns tor || return 0

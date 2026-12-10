@@ -54,7 +54,8 @@ menu_status() {
     _svc_line turnable "$TURNABLE_SERVICE.service"
     _svc_line NaiveProxy "$NAIVE_SERVICE.service"
     _svc_line nginx nginx.service
-    _svc_line tor tor.service
+    if systemctl cat tor@default.service >/dev/null 2>&1; then _svc_line tor tor@default.service
+    else _svc_line tor tor.service; fi
     local vpn_kind
     for vpn_kind in amneziawg wireguard-wss; do
         local vpn_state
@@ -108,6 +109,7 @@ main_menu() {
         ui_opt 12 "Uninstall xvei"
         ui_opt 13 "Geodata" "default / v2fly / RunetFreedom / Loyalsoldier / Iran"
         ui_opt 14 "Monitor" "service and connectivity checks"
+        ui_opt 16 "Update WARP or Tor"
         ui_back Exit
         local c; c="$(read_value "Choose" 0)"
         case "$c" in
@@ -128,6 +130,10 @@ main_menu() {
                 [ -z "$source" ] || geo_command set "$source" ;;
             14) py monitor ;;
             15) menu_vpn ;;
+            16) case "$(read_value 'Update (warp/tor)')" in
+                    warp) warp_update ;;
+                    tor) tor_update ;;
+                esac ;;
             0|"") return 0 ;;
             *) warn "unknown choice" ;;
         esac

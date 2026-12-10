@@ -182,6 +182,7 @@ xvei - a simple Xray server setup manager
   xvei check-updates       compare xvei / xray / hysteria2 / turnable / naive / XDNS / geo data with the
                            latest releases and offer to update
   xvei update-geo          refresh geoip/geosite
+  xvei update-proxy <warp|tor>  update the WARP container or Tor package
   xvei geo status          show the active geodata source
   xvei geo set <default|v2fly|runetfreedom|loyalsoldier|iran>
   xvei monitor             check configured services and notify on changes
@@ -237,6 +238,12 @@ case "$cmd" in
                          esac ;;
     check-updates)       check_updates ;;
     update-geo)          require_root; xray_update_geo ;;
+    update-proxy)        require_root
+                         case "${1:-}" in
+                             warp) warp_update ;;
+                             tor) tor_update ;;
+                             *) die "usage: xvei update-proxy <warp|tor>" ;;
+                         esac ;;
     geo)                 geo_command "$@" ;;
     monitor)             require_root; py monitor "$@" ;;
     self-update)         self_update ;;
