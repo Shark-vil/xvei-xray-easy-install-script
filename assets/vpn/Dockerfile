@@ -1,3 +1,4 @@
+FROM ghcr.io/xtls/xray-core:26.11.9@sha256:9812e382e229e9ed63fd179bf1a4e3fe244c12ff3ae4fd8128745d79c87575ab AS xray
 FROM golang:1.25-alpine3.23 AS awg-build
 RUN apk add --no-cache git build-base linux-headers
 WORKDIR /src
@@ -33,3 +34,11 @@ COPY --from=awg-build /out/ /usr/local/bin/
 FROM vpn-base AS wireguard-wss
 RUN apk add --no-cache wireguard-go ca-certificates
 COPY --from=wstunnel-build /tmp/wstunnel /usr/local/bin/wstunnel
+
+FROM amneziawg AS amneziawg-proxy
+RUN apk add --no-cache ca-certificates socat
+COPY --from=xray /usr/local/bin/xray /usr/local/bin/xray
+
+FROM wireguard-wss AS wireguard-wss-proxy
+RUN apk add --no-cache socat
+COPY --from=xray /usr/local/bin/xray /usr/local/bin/xray

@@ -560,6 +560,10 @@ def cmd_vpn(a) -> int:
             profile = vpn.load(mode)
             detail = (f"{profile['host']}:{profile['port']}/{protocol}, {len(profile['peers'])} client(s)"
                       if profile else "disabled")
+            if profile:
+                detail += f"; route={profile.get('route', 'direct')}"
+                if profile.get("socks_port"):
+                    detail += f":{profile['socks_port']}"
             print(f"{mode}  {detail}")
         return 0
     if kind is None:
@@ -575,6 +579,11 @@ def cmd_vpn(a) -> int:
         links.print_links({}, {}, kind)
     elif action == "disable":
         vpn.disable(kind)
+    elif action == "route":
+        if not value:
+            util.die(f"xvei vpn route {kind} requires direct, xray, warp, or tor")
+        vpn.change_route(kind, value, a.socks_port)
+        util.ok(f"{kind} route: {value}")
     elif action in ("add-client", "revoke-client", "port"):
         if not value:
             util.die(f"xvei vpn {action} {kind} requires a {'port' if action == 'port' else 'client name'}")
@@ -799,12 +808,13 @@ def build_parser() -> argparse.ArgumentParser:
     wizard.set_defaults(fn=cmd_wizard)
     vp = sub.add_parser("vpn")
     vp.add_argument("action", nargs="?", default="list", choices=("list", "enable", "disable", "port",
-                    "add-client", "revoke-client", "config", "link", "command", "remove-all"))
+                    "add-client", "revoke-client", "config", "link", "command", "route", "remove-all"))
     vp.add_argument("kind", nargs="?", choices=tuple(vpn.MODES))
     vp.add_argument("value", nargs="?")
     vp.add_argument("--port", type=int)
     vp.add_argument("--host")
     vp.add_argument("--email")
+    vp.add_argument("--socks-port", type=int)
     vp.set_defaults(fn=cmd_vpn)
     vp_plan = sub.add_parser("vpn-install-plan")
     vp_plan.add_argument("file")

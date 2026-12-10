@@ -310,6 +310,25 @@ xvei xdns status
 xvei xdns update
 ```
 
+### VPN egress
+
+AmneziaWG and WireGuard over WSS use direct egress by default. Change the
+route using **VPN → VPN egress** or the CLI. This keeps the server endpoint and
+client profiles. The VPN container is replaced, which briefly interrupts connections.
+
+```bash
+xvei vpn route amneziawg xray --socks-port 10808
+xvei vpn route wireguard-wss warp
+xvei vpn route amneziawg tor
+xvei vpn route amneziawg direct
+```
+
+Proxy routes require a running SOCKS5 listener on the server's loopback interface
+without authentication. The defaults are Xray on port 10808, WARP on 1080 and Tor
+on 9050. DNS address queries use HTTPS through the selected proxy. Other UDP
+requires SOCKS5 UDP support and is blocked on Tor. If the proxy is unavailable,
+the VPN cannot send traffic out until the proxy recovers or the route is changed.
+
 ### `monitor` { #monitor }
 
 `xvei monitor [run|init]`. The default `run` checks configured services,
@@ -347,6 +366,10 @@ xvei backup restore 1
 ```
 
 ### `check-updates` and `self-update` { #updates }
+
+`xvei update-proxy warp` updates the XVEI-managed WARP container and preserves
+its data. `xvei update-proxy tor` updates the installed Tor package from the
+distribution's repositories.
 
 `xvei check-updates` lists available updates. If there is one update, XVEI
 asks whether to install it. For multiple updates, enter `all`, `none`, or

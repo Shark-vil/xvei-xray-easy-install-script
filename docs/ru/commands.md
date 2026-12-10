@@ -310,6 +310,26 @@ xvei xdns status
 xvei xdns update
 ```
 
+### Исходящий маршрут VPN
+
+AmneziaWG и WireGuard over WSS по умолчанию выходят в интернет напрямую.
+Маршрут можно сменить в меню **VPN → VPN egress** или командой. Адрес
+сервера и клиентские профили сохраняются. При замене контейнера соединения
+кратковременно прерываются.
+
+```bash
+xvei vpn route amneziawg xray --socks-port 10808
+xvei vpn route wireguard-wss warp
+xvei vpn route amneziawg tor
+xvei vpn route amneziawg direct
+```
+
+Прокси должен принимать SOCKS5 без аутентификации на локальном интерфейсе
+сервера. Порты по умолчанию — 10808 для Xray, 1080 для WARP и 9050 для Tor.
+DNS-запросы адресов передаются по HTTPS через выбранный прокси. Для остального
+UDP SOCKS5-сервер должен поддерживать UDP. В режиме Tor такой трафик блокируется.
+Если прокси недоступен, исходящий трафик VPN останавливается.
+
 ### `monitor` { #monitor }
 
 `xvei monitor [run|init]`. Без аргументов выполняет `run`: проверяет
@@ -348,6 +368,10 @@ xvei backup restore 1
 ```
 
 ### `check-updates` и `self-update` { #updates }
+
+`xvei update-proxy warp` обновляет контейнер WARP, установленный XVEI, с
+сохранением данных. `xvei update-proxy tor` обновляет установленный пакет Tor
+из репозиториев дистрибутива.
 
 `xvei check-updates` показывает доступные обновления. Если обновление одно,
 XVEI предлагает подтвердить установку. Если их несколько, ответьте

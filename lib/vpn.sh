@@ -39,6 +39,7 @@ menu_vpn() {
     ui_opt 5 "List clients"
     ui_opt 6 "Show links"
     ui_opt 7 "Disable" "stop this VPN and remove its clients"
+    ui_opt 8 "VPN egress" "direct / Xray SOCKS5 / WARP / Tor"
     ui_back
     action="$(read_value Choose 0)"
     case "$action" in
@@ -51,5 +52,13 @@ menu_vpn() {
         5) py vpn list "$kind" ;;
         6) py show-links --tag "$kind" ;;
         7) confirm "Disable $kind and revoke all its clients?" n && py vpn disable "$kind" ;;
+        8) value="$(read_value 'Egress (direct/xray/warp/tor)')"
+            [ -n "$value" ] || return 0
+            if [ "$value" = xray ]; then
+                local socks_port; socks_port="$(read_value 'Local Xray SOCKS5 port' 10808)"
+                py vpn route "$kind" xray --socks-port "$socks_port"
+            else
+                py vpn route "$kind" "$value"
+            fi ;;
     esac
 }

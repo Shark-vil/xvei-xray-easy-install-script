@@ -164,6 +164,7 @@ xvei - a simple Xray server setup manager
   xvei vpn list [<amneziawg|wireguard-wss>]
   xvei vpn enable <mode> [--port N] [--host HOST] [--email EMAIL]
   xvei vpn port <mode> N | xvei vpn disable <mode>
+  xvei vpn route <mode> <direct|xray|warp|tor> [--socks-port N]
   xvei vpn add-client|revoke-client <mode> <name>
   xvei vpn config|link <mode> <name> | xvei vpn command wireguard-wss
   xvei client-config <tag> [--client NAME]   print the client configuration

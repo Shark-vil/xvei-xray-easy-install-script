@@ -13,6 +13,7 @@ from urllib.parse import quote, urlsplit
 
 import state as st
 import util
+import vpn
 import xrayconf as xc
 import xdns
 
@@ -85,6 +86,15 @@ def _warp():
     res = _run("docker", "inspect", "--format", "{{.State.Status}}", "warp-xray")
     status = res.stdout.strip() or "container unavailable"
     return res.returncode == 0 and status == "running", status
+
+
+def _vpn_container(kind, name):
+    fmt = '{{index .Config.Labels "org.xvei.vpn"}} {{.State.Status}}'
+    res = _run("docker", "inspect", "-f", fmt, name)
+    owner, _, status = (res.stdout or "").strip().partition(" ")
+    if res.returncode or owner != kind or not status:
+        return False, "managed container unavailable"
+    return status == "running", status
 
 
 def _xdns_container(listen):
@@ -219,6 +229,16 @@ def _checks(data, cfg, probe_url):
         yield "XDNS listener", partial(xdns.listener, dns), None
         yield "XDNS delegation", partial(xdns.delegation, dns), None
     good = {str(code) for code in range(200, 400)}
+    for kind in vpn.MODES:
+        profile = vpn.load(kind)
+        if not profile:
+            continue
+        yield f"{kind} container", partial(_vpn_container, kind, vpn.container_name(kind)), None
+        if profile.get("egress"):
+            name = vpn.egress_name(kind, profile["egress"])
+            yield f"{kind} egress", partial(_vpn_container, kind, name), None
+            proxy = f"socks5h://127.0.0.1:{profile['socks_port']}"
+            yield f"{kind} SOCKS5 path", partial(_http, probe_url, good, proxy), None
     for out in routed:
         if out.get("protocol") not in ("socks", "http"):
             continue
@@ -330,7 +350,7 @@ def run(action):
         util.write_json(CONFIG, DEFAULTS, mode=0o600)
         util.ok(f"created {CONFIG}")
         return 0
-    if not os.path.exists(st.state_path()):
+    if not os.path.exists(st.state_path()) and not any(vpn.load(kind) for kind in vpn.MODES):
         util.die("xvei is not installed")
     settings = _settings()
     os.makedirs(RUNTIME, mode=0o700, exist_ok=True)

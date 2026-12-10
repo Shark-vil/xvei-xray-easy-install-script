@@ -21,6 +21,8 @@ DNS = ("1.1.1.1", "1.0.0.1")
 ROUTES = ("0.0.0.0/0", "::/0")
 TUN = "xvei0"
 CERTBOT_DIR = Path("/etc/letsencrypt")
+SOCKS_PORTS = {"xray": 10808, "warp": 1080, "tor": 9050}
+EGRESS_ID = "030e6de5-0ef6-4dcf-a323-3c9c0f7d61d5"
 
 
 def directory(kind: str) -> Path:
@@ -171,16 +173,18 @@ def _container(name: str, kind: str) -> dict | None:
     return info
 
 
-def _image(kind: str) -> str:
-    return f"{container_name(kind)}:1"
+def _image(kind: str, proxy: bool = False) -> str:
+    return f"{container_name(kind)}{'-proxy' if proxy else ''}:1"
 
 
-def _build(kind: str) -> None:
+def _build(kind: str, proxy: bool = False) -> None:
     context = Path(__file__).resolve().parents[1] / "assets" / "vpn"
-    if not _docker("image", "inspect", _image(kind), check=False).returncode:
+    image = _image(kind, proxy)
+    if not _docker("image", "inspect", image, check=False).returncode:
         return
-    print(f"Building {_image(kind)} from {context}", flush=True)
-    subprocess.run(["docker", "build", "--target", kind, "-t", _image(kind), str(context)],
+    print(f"Building {image} from {context}", flush=True)
+    target = kind + "-proxy" if proxy else kind
+    subprocess.run(["docker", "build", "--target", target, "-t", image, str(context)],
                    check=True, timeout=900)
 
 
@@ -239,7 +243,89 @@ def _render(profile: dict) -> None:
         _private_write(runtime / "restrictions.yaml", restrictions)
 
 
-def _start(profile: dict) -> None:
+def route_options(route: str, port: int | None = None) -> dict:
+    if route == "direct" and port is None:
+        return {"route": route, "socks_port": None, "egress": ""}
+    if route not in SOCKS_PORTS or (route != "xray" and port is not None):
+        raise ValueError("choose direct, xray [--socks-port N], warp, or tor")
+    port = SOCKS_PORTS[route] if port is None else port
+    if not 1 <= port <= 65535:
+        raise ValueError("SOCKS5 port must be between 1 and 65535")
+    return {"route": route, "socks_port": port, "egress": secrets.token_hex(8)}
+
+
+def _egress_configs(route: str, port: int) -> tuple[dict, dict]:
+    # The VLESS hop carries packets to the host via a private Unix socket, where
+    # the existing loopback SOCKS5 listener is reachable. No direct outbound.
+    client = {
+        "log": {"loglevel": "warning"},
+        "inbounds": [{"protocol": "tun", "settings": {"name": "xvei-egress", "mtu": 1280}}],
+        "outbounds": [{"protocol": "vless", "settings": {"vnext": [
+            {"address": "127.0.0.1", "port": 12346, "users": [{"id": EGRESS_ID, "encryption": "none"}]}]}}],
+    }
+    relay = {
+        "log": {"loglevel": "warning"},
+        "inbounds": [{"listen": "/egress/relay.sock,0600", "protocol": "vless",
+                      "settings": {"decryption": "none", "clients": [{"id": EGRESS_ID}]}}],
+        "outbounds": [{"protocol": "socks", "tag": "proxy", "settings": {"servers": [
+            {"address": "127.0.0.1", "port": port}]}}],
+    }
+    relay["dns"] = {"servers": ["https://1.1.1.1/dns-query"]}
+    relay["outbounds"].append({"protocol": "dns", "tag": "dns"})
+    rules = [{"type": "field", "network": "tcp,udp", "port": "53", "outboundTag": "dns"}]
+    if route == "tor":
+        relay["outbounds"].append({"protocol": "blackhole", "tag": "block"})
+        rules.append({"type": "field", "network": "udp", "outboundTag": "block"})
+    relay["routing"] = {"rules": rules}
+    return client, relay
+
+
+def egress_name(kind: str, generation: str) -> str:
+    return f"{container_name(kind)}-egress-{generation}"
+
+
+def _clean_egress(kind: str, keep: str = "") -> None:
+    for path in directory(kind).glob("egress-*"):
+        generation = path.name[len("egress-"):]
+        if generation == keep or not re.fullmatch(r"[a-f0-9]{16}", generation):
+            continue
+        _remove_container(egress_name(kind, generation), kind)
+        for file in ("client.json", "relay.json", "relay.sock", "relay.sock.lock"):
+            with suppress(FileNotFoundError):
+                (path / file).unlink()
+        path.rmdir()
+
+
+def _start_egress(profile: dict) -> list[str]:
+    generation = profile.get("egress")
+    if not generation:
+        return []
+    kind, route, port = profile["kind"], profile["route"], profile["socks_port"]
+    path = directory(kind) / f"egress-{generation}"
+    name = egress_name(kind, generation)
+    relay = _container(name, kind)
+    if relay is None:
+        path.mkdir(mode=0o700, exist_ok=True)
+        for file, config in zip(("client.json", "relay.json"), _egress_configs(route, port)):
+            _private_write(path / file, json.dumps(config))
+        _docker("run", "-d", "--name", name, "--label", f"org.xvei.vpn={kind}",
+                "--restart", "unless-stopped", "--network", "host", "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges", "--read-only",
+                "--mount", f"type=bind,source={path},target=/egress", "--entrypoint", "/bin/sh",
+                _image(kind, True), "-ec", "rm -f /egress/relay.sock; exec xray run -c /egress/relay.json")
+    elif not relay["State"]["Running"]:
+        _docker("start", name)
+    for _ in range(20):
+        if not _docker("exec", name, "test", "-S", "/egress/relay.sock", check=False).returncode:
+            return ["--mount", f"type=bind,source={path},target=/egress,readonly",
+                    "--sysctl", "net.ipv6.conf.all.disable_ipv6=1",
+                    "--sysctl", "net.ipv4.conf.all.rp_filter=0",
+                    "--sysctl", "net.ipv4.conf.default.rp_filter=0"]
+        time.sleep(0.5)
+    raise RuntimeError(f"{name} did not start; inspect its Docker logs")
+
+
+def _start(profile: dict, egress_mounts: list[str]) -> None:
     kind, port = profile["kind"], profile["port"]
     name = container_name(kind)
     protocol, internal = MODES[kind]
@@ -248,12 +334,15 @@ def _start(profile: dict) -> None:
         for part in ("live", "archive"):
             relative = f"{part}/{profile['host']}"
             mounts += ["--mount", f"type=bind,source={CERTBOT_DIR / relative},target=/etc/letsencrypt/{relative},readonly"]
+    generation = profile.get("egress", "")
     _docker("run", "-d", "--name", name, "--label", f"org.xvei.vpn={kind}", "--init",
             "--label", f"org.xvei.vpn.port={port}",
+            "--label", f"org.xvei.vpn.egress={generation}",
             "--restart", "unless-stopped", "--cap-drop", "ALL", "--cap-add", "NET_ADMIN",
             "--security-opt", "no-new-privileges", "--device", "/dev/net/tun",
             "--sysctl", "net.ipv4.ip_forward=1", "--publish", f"0.0.0.0:{port}:{internal}/{protocol}",
-            *mounts, _image(kind), kind, profile["address"], profile["host"])
+            *mounts, *egress_mounts, _image(kind, bool(generation)), kind, profile["address"], profile["host"],
+            profile.get("route", "direct"))
     for _ in range(20):
         ready = "test -f /run/xvei-vpn-ready && " + _ctl(kind) + f" show {TUN} >/dev/null"
         if kind == "wireguard-wss":
@@ -276,29 +365,34 @@ def _recover_replacement(profile: dict) -> None:
     standby = _container(parked, kind)
     if standby is None:
         return
-    port = str(profile["port"])
+    def matches(instance):
+        labels = instance["Config"]["Labels"]
+        return (labels.get("org.xvei.vpn.port") == str(profile["port"])
+                and labels.get("org.xvei.vpn.egress", "") == profile.get("egress", ""))
+
     current = _container(name, kind)
-    if current and current["Config"]["Labels"].get("org.xvei.vpn.port") == port:
+    if current and matches(current):
         _remove_container(parked, kind)
-    elif standby["Config"]["Labels"].get("org.xvei.vpn.port") == port:
+    elif matches(standby):
         _remove_container(name, kind)
         _docker("rename", parked, name)
         if not standby["State"]["Running"]:
             _docker("start", name)
     else:
-        raise RuntimeError(f"cannot match the saved VPN port to either {name} container")
+        raise RuntimeError(f"cannot match the saved VPN profile to either {name} container")
 
 
-def _replace(profile: dict, previous: dict | None) -> None:
+def _replace(profile: dict, previous: dict | None, *, preserve_stopped: bool = False) -> None:
     kind = profile["kind"]
     name = container_name(kind)
     parked = name + "-previous"
     if _container(parked, kind) is not None:
-        raise RuntimeError(f"an interrupted replacement left {parked}; inspect it before changing the port")
+        raise RuntimeError(f"an interrupted replacement left {parked}; inspect it before changing the VPN")
     existing = _container(name, kind)
+    if existing is not None and previous is None:
+        raise RuntimeError(f"{name} already exists without a saved profile")
+    egress_mounts = _start_egress(profile)
     if existing is not None:
-        if previous is None:
-            raise RuntimeError(f"{name} already exists without a saved profile")
         _docker("rename", name, parked)
         try:
             _docker("stop", parked)
@@ -306,7 +400,9 @@ def _replace(profile: dict, previous: dict | None) -> None:
             _docker("rename", parked, name)
             raise
     try:
-        _start(profile)
+        _start(profile, egress_mounts)
+        if preserve_stopped and existing is not None and not existing["State"]["Running"]:
+            _docker("stop", name)
         _save(profile)
     except (Exception, KeyboardInterrupt):
         _remove_container(name, kind)
@@ -411,6 +507,37 @@ def change(kind: str, action: str, value: str, occupied: set[str]) -> dict:
         return profile
 
 
+def change_route(kind: str, route: str, port: int | None) -> None:
+    options = route_options(route, port)
+    with _lock(kind):
+        previous = load(kind)
+        if previous is None:
+            raise ValueError(f"{kind} is not enabled")
+        _require_docker()
+        _recover_replacement(previous)
+        _clean_egress(kind, previous.get("egress", ""))
+        if (previous.get("route", "direct"), previous.get("socks_port")) == (route, options["socks_port"]):
+            return
+        if route != "direct":
+            port = options["socks_port"]
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=5) as proxy:
+                    proxy.sendall(b"\x05\x01\x00")
+                    with proxy.makefile("rb") as response:
+                        if response.read(2) != b"\x05\x00":
+                            raise OSError("the listener rejected SOCKS5 without authentication")
+            except OSError as exc:
+                raise ValueError(f"start an unauthenticated {route} SOCKS5 listener on 127.0.0.1:{port} first") from exc
+            _build(kind, proxy=True)
+        else:
+            _build(kind)
+        try:
+            _replace({**previous, **options}, previous, preserve_stopped=True)
+        finally:
+            # Keep the relay recorded by whichever profile won the replacement.
+            _clean_egress(kind, load(kind).get("egress", ""))
+
+
 def _remove_profile(kind: str) -> None:
     root = directory(kind)
     for file in ("runtime/server.conf", "runtime/restrictions.yaml", "profile.json"):
@@ -430,4 +557,5 @@ def disable(kind: str) -> None:
         name = container_name(kind)
         for instance in (name, name + "-previous"):
             _remove_container(instance, kind)
+        _clean_egress(kind)
         _remove_profile(kind)
