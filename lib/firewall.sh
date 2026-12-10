@@ -1,12 +1,15 @@
 # shellcheck shell=bash
 # Firewall helpers (ufw / firewalld).
 #
-# xvei never enables, resets or tightens a firewall on its own - a wrong
-# default-deny can cut you off from SSH. It only ever:
-#   * fw_check  - when a firewall is ALREADY active and blocks ports the config
-#                 needs, offers to add allow rules for them (never removes any);
-#   * fw_setup  - `xvei firewall setup`, an explicit opt-in "deny incoming
-#                 except SSH + xvei ports", shown in full and confirmed first.
+# UFW rules and port exclusions share an engine with the SSH panel.
+# Only rules bearing the ownership marker can be removed by that engine.
+
+fw_ufw() {
+    local python mode="$1" ports
+    python="$(find_python)" || return 1
+    mapfile -t ports < <(fw_needed_ports)
+    "$python" "$XVEI_ROOT/lib/ufw-engine.py" "$mode" "${SSH_CONNECTION:-}" "${ports[@]}"
+}
 
 # active backend: ufw | firewalld | none
 fw_backend() {
@@ -55,11 +58,8 @@ _fw_is_open() {
 
 # _fw_allow <backend> <PORT/proto>...   (additive only)
 _fw_allow() {
-    local be="$1" p; shift
+    local be="$1"; shift
     case "$be" in
-        ufw)
-            for p in "$@"; do ufw allow "$p" >/dev/null; done
-            ;;
         firewalld)
             for p in "$@"; do firewall-cmd --permanent --add-port="$p" >/dev/null; done
             firewall-cmd --reload >/dev/null
@@ -68,6 +68,7 @@ _fw_allow() {
 }
 
 _fw_missing() {  # <backend> -> needed ports that are closed, one per line
+    if [ "$1" = ufw ]; then fw_ufw suggest; return; fi
     local p
     while read -r p; do
         [ -n "$p" ] && ! _fw_is_open "$1" "$p" && echo "$p"
@@ -78,6 +79,10 @@ _fw_missing() {  # <backend> -> needed ports that are closed, one per line
 fw_check() {
     local be; be="$(fw_backend)"
     [ "$be" = none ] && return 0
+    if [ "$be" = ufw ]; then
+        if have_tty; then fw_ufw open; fi
+        return
+    fi
     local missing; mapfile -t missing < <(_fw_missing "$be")
     [ "${#missing[@]}" -eq 0 ] && return 0
     warn "$be is active and blocks ports this config needs: ${missing[*]}"
@@ -112,21 +117,10 @@ fw_open() {
         log "no active firewall (ufw / firewalld) - nothing to open"
         return 0
     fi
+    if [ "$be" = ufw ]; then fw_ufw open; return; fi
     local missing; mapfile -t missing < <(_fw_missing "$be")
     if [ "${#missing[@]}" -eq 0 ]; then ok "all needed ports are already open"; return 0; fi
     _fw_allow "$be" "${missing[@]}" && ok "opened in $be: ${missing[*]}"
-}
-
-_fw_setup_ufw() {  # <reset 0|1> <PORT/proto>...
-    local reset="$1" p; shift
-    ensure_bin ufw
-    [ "$reset" = 1 ] && ufw --force reset >/dev/null
-    # allow rules first, so SSH is never denied even for a moment
-    for p in "$@"; do ufw allow "$p" >/dev/null; done
-    ufw default deny incoming >/dev/null
-    ufw default allow outgoing >/dev/null
-    ufw --force enable
-    ufw status verbose
 }
 
 _fw_setup_firewalld() {  # <PORT/proto>...
@@ -154,6 +148,8 @@ fw_setup() {
         else be=ufw; fi
     fi
 
+    if [ "$be" = ufw ]; then fw_ufw edit; return; fi
+
     local ssh svc allow=() p
     mapfile -t ssh < <(fw_ssh_ports)
     [ "${#ssh[@]}" -gt 0 ] || ssh=(22)
@@ -176,27 +172,20 @@ fw_setup() {
 
     echo
     log "will allow: ${allow[*]}"
-    local reset=0
-    if [ "$be" = ufw ]; then
-        warn "existing ufw rules are kept unless you choose to wipe them"
-        confirm "Wipe existing ufw rules first (ufw reset)?" n && reset=1
-    fi
     confirm "Apply this firewall configuration?" n || { log "cancelled"; return 0; }
-
-    case "$be" in
-        ufw)       _fw_setup_ufw "$reset" "${allow[@]}" ;;
-        firewalld) _fw_setup_firewalld "${allow[@]}" ;;
-    esac
+    _fw_setup_firewalld "${allow[@]}"
 }
 
 menu_firewall() {
     fw_status
     echo
     ui_opt 1 "Open ports" "add allow rules for the ports xvei needs"
-    ui_opt 2 "Full setup" "deny incoming, allow SSH + xvei ports (opt-in)"
+    ui_opt 2 "Setup" "configure firewalld or edit UFW rules"
+    ui_opt 3 "Edit UFW rules" "preview rule and suggestion changes"
     ui_back
     case "$(read_value "Choose" 0)" in
         1) fw_open ;;
         2) fw_setup ;;
+        3) require_root; fw_ufw edit ;;
     esac
 }

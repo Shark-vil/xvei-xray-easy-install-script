@@ -221,7 +221,7 @@ def public_ports(data: dict, cfg: dict, *, include_vpn: bool = True,
     if "cert" in needs(data, cfg):
         out.append("80/tcp")  # http-01 challenge for issue + renewal
     for ib in xc.inbounds(cfg):
-        if public_only and not xc.is_public(ib):
+        if public_only and xc.is_loopback(ib.get("listen")):
             continue
         if str(ib.get("listen") or "").startswith(("@", "/")):
             continue
@@ -251,7 +251,7 @@ def public_ports(data: dict, cfg: dict, *, include_vpn: bool = True,
                                for net in networks if net in ("tcp", "udp"))
     for name in EXTERNAL_INBOUNDS:
         rec = service(data, cfg, name)
-        if rec and rec.get("port"):
+        if rec and rec.get("port") and (not public_only or not xc.is_loopback(rec.get("listen"))):
             protocol = "tcp" if name == "naive" else "udp"
             out.append(f"{rec['port']}/{protocol}")
     if include_vpn:

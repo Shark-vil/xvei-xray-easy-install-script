@@ -6,6 +6,7 @@ lib/apply.sh validates that with `xray -test` and only then swaps it in.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 
 import json5lite
@@ -123,10 +124,20 @@ def used_ports(cfg: dict) -> set[int]:
     return {p for p in (port_of(x) for x in inbounds(cfg)) if p is not None}
 
 
+def is_loopback(listen: str) -> bool:
+    listen = str(listen or "").strip().strip("[]").lower()
+    if listen == "localhost" or listen.startswith(("@", "/")):
+        return True
+    try:
+        address = ipaddress.ip_address(listen)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_loopback
+
+
 def is_public(ib: dict) -> bool:
-    listen = str(ib.get("listen") or "0.0.0.0")
-    return port_of(ib) is not None and listen not in LOCAL_LISTENS \
-        and not listen.startswith(("@", "/"))
+    return port_of(ib) is not None and not is_loopback(ib.get("listen"))
 
 
 def terminator(cfg: dict) -> dict | None:

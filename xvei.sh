@@ -170,9 +170,11 @@ xvei - a simple Xray server setup manager
   xvei client-config <tag> [--client NAME]   print the client configuration
   xvei status              services + active template
   xvei show-config [file]  print config.json (JSON5, comments kept) readably
-  xvei firewall [status | open | setup]
+  xvei firewall [status | open | setup | edit]
        status: show the firewall and which needed ports are open
        open:   add allow rules for the ports xvei needs (active ufw/firewalld)
+       edit:   preview and edit managed UFW rules and port exclusions
+       suggest: list UFW port suggestions without making changes
        setup:  opt-in "deny incoming except SSH + xvei ports" (asks first)
   xvei set-meta [--domain D --email E ...]
   xvei backup [list [PAGE] | create [NOTE] | show N | diff N | restore N | delete N | keep [N]]
@@ -235,7 +237,9 @@ case "$cmd" in
                              status) fw_status ;;
                              open)   fw_open ;;
                              setup)  fw_setup ;;
-                             *)      die "usage: xvei firewall [status|open|setup]" ;;
+                             edit)   require_root; fw_ufw edit ;;
+                             suggest) require_root; fw_ufw suggest ;;
+                             *)      die "usage: xvei firewall [status|open|setup|edit]" ;;
                          esac ;;
     check-updates)       check_updates ;;
     update-geo)          require_root; xray_update_geo ;;

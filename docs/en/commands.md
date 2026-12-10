@@ -293,11 +293,15 @@ xvei show-config /usr/local/etc/xray/config.json
 |---|---|
 | `xvei firewall [status]` | Shows local firewall status and the ports that XVEI needs. This is the default action. |
 | `xvei firewall open` | Adds allow rules for XVEI ports to active ufw or firewalld. |
-| `xvei firewall setup` | Proposes incoming access for SSH, XVEI and any extra ports you enter. It shows the plan before applying it. |
+| `xvei firewall setup` | Opens the UFW editor or offers initial firewalld setup. |
+| `xvei firewall edit` | Previews changes to managed UFW rules and per-port TCP/UDP exclusions. |
 
-In `setup`, separate extra ports with spaces. Enter `2222/tcp` or `27015/udp`
-for one protocol, or `8080` for both. Check your actual SSH port before
-confirming. Configure the hosting panel firewall separately.
+XVEI and the SSH panel share exclusions in `/etc/xvei-ufw-policy.json`.
+An exclusion suppresses suggestions; it does not block the port. Rules without
+the XVEI marker stay read-only. UFW must already be active to edit its rules.
+For SSH restrictions, first add a source-specific allow and verify a fresh
+SSH connection before removing an older managed allow. The editor requires
+separate confirmation for SSH changes.
 
 ### `xdns` { #xdns }
 
