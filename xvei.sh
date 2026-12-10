@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # xvei - a simple Xray server setup manager.
-# Repo: https://github.com/Shark-vil/xray_easy_install_script
+# Repo: https://github.com/Shark-vil/xvei-xray-easy-install-script
 
 # No `set -e`: this is an interactive tool and many helpers legitimately return
 # non-zero (e.g. the python engine returns 2 for "no change").
 set -o pipefail
 
-REPO_SLUG="Shark-vil/xray_easy_install_script"
+REPO_SLUG="Shark-vil/xvei-xray-easy-install-script"
 REPO_BRANCH="master"
 INSTALL_DIR="/usr/local/lib/xvei"
 
