@@ -78,6 +78,7 @@ xray_activate_config() {
 apply_all() {
     require_root
     state_exists || die "not installed yet (no $XVEI_STATE); run: xvei install"
+    py vpn-check-ports || return 1
 
     local needs; needs="$(py needs)" || return 1
     [ -n "$needs" ] && log "needs: $needs"

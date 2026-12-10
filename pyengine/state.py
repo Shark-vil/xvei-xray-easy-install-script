@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 import util
+import vpn
 import xrayconf as xc
 
 STATE_VERSION = 4
@@ -164,6 +166,7 @@ def inbound_rows(data: dict, cfg: dict) -> list[tuple[str, str]]:
         rec = service(data, cfg, kind)
         if rec and rec.get("mode") == "native":
             rows.append((rec["tag"], f"{kind} native :{rec['port']}"))
+    rows.extend((kind, f"standalone VPN :{port}") for port, kind in vpn.public_ports().items())
     return rows
 
 
@@ -211,24 +214,47 @@ def needs(data: dict, cfg: dict) -> list[str]:
     return [x for x in out if not (x in seen or seen.add(x))]
 
 
-def public_ports(data: dict, cfg: dict) -> list[str]:
+def public_ports(data: dict, cfg: dict, *, include_vpn: bool = True,
+                 public_only: bool = True) -> list[str]:
     """Ports clients (and Let's Encrypt) must reach, as 'PORT/proto'."""
     out: list[str] = []
     if "cert" in needs(data, cfg):
         out.append("80/tcp")  # http-01 challenge for issue + renewal
     for ib in xc.inbounds(cfg):
-        if not xc.is_public(ib):
+        if public_only and not xc.is_public(ib):
             continue
-        port = xc.port_of(ib)
-        out.append(f"{port}/tcp")
+        if str(ib.get("listen") or "").startswith(("@", "/")):
+            continue
         settings = ib.get("settings") or {}
-        if ib.get("protocol") == "shadowsocks" or (
-                ib.get("protocol") == "socks" and settings.get("udp")):
-            out.append(f"{port}/udp")
+        stream = ib.get("streamSettings") or {}
+        transport = stream.get("method") or stream.get("network")
+        protocol = ib.get("protocol")
+        if transport in ("kcp", "mkcp", "quic", "hysteria") or protocol in ("wireguard", "hysteria"):
+            networks = ("udp",)
+        elif protocol in ("tunnel", "dokodemo-door", "shadowsocks"):
+            networks = (settings.get("allowedNetwork") or settings.get("network") or
+                        ("tcp,udp" if protocol == "shadowsocks" else "tcp"))
+            if isinstance(networks, str):
+                networks = networks.replace(" ", "").split(",")
+        else:
+            networks = ("tcp", "udp") if protocol == "socks" and settings.get("udp") else ("tcp",)
+        # Adopted Xray configurations can reserve ranges as well as a single port.
+        ports = str(ib.get("port") or "")
+        if ports.startswith("env:"):
+            ports = os.environ.get(ports[4:], "")
+        for item in ports.split(","):
+            match = re.fullmatch(r"\s*([0-9]{1,5})(?:\s*-\s*([0-9]{1,5}))?\s*", item)
+            if match:
+                first, last = int(match[1]), int(match[2] or match[1])
+                if 1 <= first <= last <= 65535:
+                    out.extend(f"{port}/{net}" for port in range(first, last + 1)
+                               for net in networks if net in ("tcp", "udp"))
     for name in EXTERNAL_INBOUNDS:
         rec = service(data, cfg, name)
         if rec and rec.get("port"):
             protocol = "tcp" if name == "naive" else "udp"
             out.append(f"{rec['port']}/{protocol}")
+    if include_vpn:
+        out.extend(vpn.public_ports())
     seen: set[str] = set()
     return [x for x in out if not (x in seen or seen.add(x))]

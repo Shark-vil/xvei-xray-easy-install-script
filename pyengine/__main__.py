@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import re
+import subprocess
 import sys
 
 import backups
@@ -28,6 +30,7 @@ import routing
 import sites
 import state as st
 import util
+import vpn
 import xrayconf as xc
 import xdns
 
@@ -182,7 +185,12 @@ def cmd_link(a) -> int:
     """Print one share link of an inbound (for the QR code). An inbound with
     several clients asks which one, unless --client picks it (name or number).
     With --label: "<inbound · client>\\t<link>"."""
-    found = links.inbound_links(_load(), _cfg(), a.tag)
+    if a.tag in vpn.MODES and vpn.load(a.tag):
+        if a.tag == "wireguard-wss":
+            util.die("WireGuard over WSS needs a .conf and wstunnel; use: xvei links wireguard-wss")
+        found = links.inbound_links({}, {}, a.tag)
+    else:
+        found = links.inbound_links(_load(), _cfg(), a.tag)
     if found is None:
         util.die(f"no inbound with tag {a.tag!r} (see: xvei links)")
     if not found:
@@ -207,7 +215,7 @@ def cmd_qr_pick(_a) -> int:
     "<inbound · client>\\t<link>", or exits 2 on Back."""
     data, cfg = _load(), _cfg()
     rows = [(tag, detail) for tag, detail in st.inbound_rows(data, cfg)
-            if links.inbound_links(data, cfg, tag)]
+            if tag != "wireguard-wss" and links.inbound_links(data, cfg, tag)]
     if not rows:
         util.warn("no inbound has a share link")
         return 2
@@ -220,6 +228,8 @@ def cmd_qr_pick(_a) -> int:
 
 
 def cmd_client_config(a) -> int:
+    if a.tag in vpn.MODES and vpn.load(a.tag):
+        return cmd_vpn(argparse.Namespace(action="config", kind=a.tag, value=a.client))
     data, cfg = _load(), _cfg()
     naive = st.service(data, cfg, "naive")
     if naive and naive["tag"] == a.tag:
@@ -246,7 +256,10 @@ def cmd_client_config(a) -> int:
 
 
 def cmd_show_links(a) -> int:
-    links.print_links(_load(), _cfg(), a.tag)
+    if a.tag in vpn.MODES and vpn.load(a.tag):
+        links.print_links({}, {}, a.tag)
+    else:
+        links.print_links(_load(), _cfg(), a.tag)
     return 0
 
 
@@ -526,6 +539,89 @@ def cmd_ports(_a) -> int:
     return 0
 
 
+def cmd_vpn_check_ports(_a) -> int:
+    reserved = vpn.public_ports()
+    if not reserved:
+        return 0
+    for port in st.public_ports(_load(), _cfg(pending=True), include_vpn=False, public_only=False):
+        if port in reserved:
+            util.die(f"{port} is assigned to {reserved[port]}; move it with xvei vpn port or choose another inbound port")
+    return 0
+
+
+def cmd_vpn(a) -> int:
+    action, kind, value = a.action, a.kind, a.value
+    if action == "remove-all":
+        for mode in vpn.MODES:
+            vpn.disable(mode)
+        return 0
+    if action == "list" and kind is None:
+        for mode, (protocol, _) in vpn.MODES.items():
+            profile = vpn.load(mode)
+            detail = (f"{profile['host']}:{profile['port']}/{protocol}, {len(profile['peers'])} client(s)"
+                      if profile else "disabled")
+            print(f"{mode}  {detail}")
+        return 0
+    if kind is None:
+        util.die(f"choose a VPN mode ({', '.join(vpn.MODES)})")
+    if action == "enable":
+        data, cfg = _load(), _cfg(pending=True)
+        if xc.find_inbound(cfg, kind):
+            util.die(f"the tag {kind} already belongs to an Xray inbound")
+        if vpn.load(kind):
+            util.die(f"{kind} is already enabled; use xvei vpn port {kind} <port>")
+        occupied = set(st.public_ports(data, cfg, public_only=False))
+        vpn.enable(vpn.plan(kind, data, occupied, port=a.port, host=a.host, email=a.email), occupied)
+        links.print_links({}, {}, kind)
+    elif action == "disable":
+        vpn.disable(kind)
+    elif action in ("add-client", "revoke-client", "port"):
+        if not value:
+            util.die(f"xvei vpn {action} {kind} requires a {'port' if action == 'port' else 'client name'}")
+        occupied = set(st.public_ports(_load(), _cfg(pending=True), public_only=False)) if action == "port" else set()
+        profile = vpn.change(kind, action, value, occupied)
+        if action == "add-client":
+            print(vpn.link(profile, value))
+            util.log(f"client config: xvei vpn config {kind} {value}")
+        elif action == "port":
+            util.ok("port saved; export updated client profiles")
+        else:
+            util.ok(f"client {value} revoked from {kind}")
+    else:
+        profile = vpn.load(kind)
+        if profile is None:
+            util.die(f"{kind} is not enabled")
+        peers = profile["peers"]
+        if action == "list":
+            for name, peer in peers.items():
+                print(f"{name}  {peer['ip']}")
+        elif action == "command":
+            if kind != "wireguard-wss":
+                util.die("the wstunnel command only applies to wireguard-wss")
+            print(vpn.wstunnel_command(profile))
+        else:
+            if value is None and len(peers) == 1:
+                value = next(iter(peers))
+            if value not in peers:
+                util.die(f"choose a client from xvei vpn list {kind}")
+            print(vpn.link(profile, value) if action == "link" else vpn.client_config(profile, peers[value]),
+                  end="\n" if action == "link" else "")
+    return 0
+
+
+def cmd_vpn_install_plan(a) -> int:
+    if not Path(a.file).stat().st_size:
+        return 0
+    failed = False
+    for options in json.loads(Path(a.file).read_text(encoding="utf-8")):
+        try:
+            vpn.enable(options, set(st.public_ports(_load(), _cfg(), public_only=False)))
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            util.err(f"{options['kind']}: {exc}")
+            failed = True
+    return int(failed)
+
+
 def cmd_summary(_a) -> int:
     data, cfg = _load(), _cfg()
     dim, bold = (lambda s: util.paint(s, util.DIM)), (lambda s: util.paint(s, util.BOLD))
@@ -575,6 +671,8 @@ _WIZARD_TYPES = [
     ("hysteria2", "Hysteria2"),
     ("naive", "NaiveProxy (HTTPS, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),
+    ("amneziawg", "AmneziaWG 3.1 (UDP, standalone Docker VPN)"),
+    ("wireguard-wss", "WireGuard over WSS (TCP, Docker, domain and wstunnel client)"),
 ]
 
 
@@ -587,6 +685,8 @@ def cmd_wizard(a) -> int:
             chosen.append(val)
     if not chosen:
         util.die("nothing selected")
+    selected_vpns = [kind for kind in chosen if kind in vpn.MODES and vpn.load(kind) is None]
+    chosen = [kind for kind in chosen if kind not in vpn.MODES]
     rides_443 = set(st.FALLBACK_TYPES) | {"vless-xhttp-tls"}
     if rides_443 & set(chosen) and "vless-tls" not in chosen and not xc.terminator(cfg):
         util.log("vless-tls auto-enabled (required for the chosen fallback inbounds)")
@@ -601,6 +701,17 @@ def cmd_wizard(a) -> int:
     for itype in chosen:
         mode = editor.choose_service_mode() if itype in st.SERVICES else None
         editor.add_inbound(data, cfg, itype, mode=mode)
+
+    if selected_vpns:
+        for kind in selected_vpns:
+            if xc.find_inbound(cfg, kind):
+                util.die(f"the tag {kind} already belongs to an Xray inbound")
+        occupied = set(st.public_ports(data, cfg, public_only=False))
+        defaults = {**data, "server_ip": data.get("server_ip") or a.server_ip}
+        options = [vpn.plan(kind, defaults, occupied) for kind in selected_vpns]
+        Path(a.vpn_plan).write_text(json.dumps(options), encoding="utf-8")
+    if not chosen:
+        return 4
 
     if (set(st.TLS_TYPES) | {"naive"}) & set(chosen):
         if util.confirm("Configure the camouflage site (what a browser sees on the domain)?",
@@ -682,7 +793,23 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("file", nargs="?", default=xc.XRAY_CONFIG_DEFAULT)
     pp.add_argument("--color", action="store_true")
     pp.set_defaults(fn=cmd_pretty)
-    sub.add_parser("wizard").set_defaults(fn=cmd_wizard)
+    wizard = sub.add_parser("wizard")
+    wizard.add_argument("--vpn-plan", required=True)
+    wizard.add_argument("--server-ip", default="")
+    wizard.set_defaults(fn=cmd_wizard)
+    vp = sub.add_parser("vpn")
+    vp.add_argument("action", nargs="?", default="list", choices=("list", "enable", "disable", "port",
+                    "add-client", "revoke-client", "config", "link", "command", "remove-all"))
+    vp.add_argument("kind", nargs="?", choices=tuple(vpn.MODES))
+    vp.add_argument("value", nargs="?")
+    vp.add_argument("--port", type=int)
+    vp.add_argument("--host")
+    vp.add_argument("--email")
+    vp.set_defaults(fn=cmd_vpn)
+    vp_plan = sub.add_parser("vpn-install-plan")
+    vp_plan.add_argument("file")
+    vp_plan.set_defaults(fn=cmd_vpn_install_plan)
+    sub.add_parser("vpn-check-ports").set_defaults(fn=cmd_vpn_check_ports)
 
     sm = sub.add_parser("set-meta")
     for opt in ("domain", "email", "server-ip", "cert-mode", "cert-fullchain", "cert-privkey"):
@@ -792,6 +919,11 @@ def main(argv: list[str]) -> int:
         return args.fn(args)
     except SystemExit as e:
         return int(e.code) if isinstance(e.code, int) else 1
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+        if not args.cmd.startswith("vpn") and args.cmd != "wizard":
+            raise
+        util.err(str(e))
+        return 1
     except KeyboardInterrupt:
         util.err("interrupted")
         return 1

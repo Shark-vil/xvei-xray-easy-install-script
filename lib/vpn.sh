@@ -1,0 +1,55 @@
+# shellcheck shell=bash
+
+vpn_certificate() {
+    local domain="$1" email="$2" cert="/etc/letsencrypt/live/$1/fullchain.pem"
+    [[ "$domain" =~ ^[a-z0-9][a-z0-9.-]*\.[a-z0-9]+$ && "$domain" != *..* ]] || die "invalid WSS hostname"
+    if [ ! -s "$cert" ] || [ ! -s "${cert%/*}/privkey.pem" ]; then
+        if [ -n "$(ss -Hltn 'sport = :80')" ]; then
+            die "TCP 80 is busy. Obtain a certificate for $domain using your existing web server or DNS and retry."
+        fi
+        if ! command -v certbot >/dev/null 2>&1; then
+            ensure_epel
+            pkg_update || return 1
+            ensure_bin certbot
+        fi
+        certbot certonly --standalone --no-directory-hooks --non-interactive --agree-tos --email "$email" \
+            --cert-name "$domain" -d "$domain" || return 1
+    fi
+    openssl verify -verify_hostname "$domain" -untrusted "$cert" "$cert" >/dev/null ||
+        die "WireGuard over WSS needs a valid publicly trusted certificate for $domain"
+    if command -v certbot >/dev/null 2>&1; then _cert_enable_renew_timer; fi
+}
+
+menu_vpn() {
+    local kind action value
+    py vpn list
+    ui_opt 1 "AmneziaWG 3.1"
+    ui_opt 2 "WireGuard over WSS"
+    ui_back
+    case "$(read_value Choose 0)" in
+        1) kind=amneziawg ;;
+        2) kind=wireguard-wss ;;
+        *) return 0 ;;
+    esac
+    ui_header "$kind"
+    ui_opt 1 "Enable"
+    ui_opt 2 "Change public port"
+    ui_opt 3 "Add client"
+    ui_opt 4 "Revoke client"
+    ui_opt 5 "List clients"
+    ui_opt 6 "Show links"
+    ui_opt 7 "Disable" "stop this VPN and remove its clients"
+    ui_back
+    action="$(read_value Choose 0)"
+    case "$action" in
+        1) py vpn enable "$kind" ;;
+        2) value="$(read_value 'New public port')"; [ -z "$value" ] || py vpn port "$kind" "$value" ;;
+        3|4) value="$(read_value 'Client name')"
+            [ -n "$value" ] || return 0
+            if [ "$action" = 3 ]; then py vpn add-client "$kind" "$value"
+            else py vpn revoke-client "$kind" "$value"; fi ;;
+        5) py vpn list "$kind" ;;
+        6) py show-links --tag "$kind" ;;
+        7) confirm "Disable $kind and revoke all its clients?" n && py vpn disable "$kind" ;;
+    esac
+}

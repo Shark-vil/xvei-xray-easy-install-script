@@ -19,6 +19,7 @@ import routing
 import sites
 import state as st
 import util
+import vpn
 import xrayconf as xc
 import xdns
 
@@ -72,6 +73,8 @@ def _is_catch_all(fb: dict) -> bool:
 def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
     """Everything needed to build the new inbound: tag, credentials, ports..."""
     tag = opts.get("tag") or ibmod.default_tag(itype)
+    if tag in vpn.MODES and vpn.load(tag):
+        util.die(f"tag {tag!r} belongs to a VPN; choose another with --tag")
     if tag in xc.tags(cfg) or tag in data["owned"]["inbounds"]:
         util.die(f"tag {tag!r} is already used in config.json (pick another with --tag)")
     if itype in st.EXTERNAL_INBOUNDS and st.service(data, cfg, itype):
@@ -193,6 +196,15 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         ib.update(port=port, socks_port=socks_port, password=util.token(24))
     else:
         util.die(f"unknown inbound type {itype!r}")
+    if ib.get("port"):
+        protocols = {"udp"} if itype in ("hysteria2", "turnable") else {"tcp"}
+        if itype == "shadowsocks":
+            protocols.add("udp")
+        reserved = vpn.public_ports()
+        for protocol in sorted(protocols):
+            port = f"{ib['port']}/{protocol}"
+            if port in reserved:
+                util.die(f"{port} is assigned to {reserved[port]}; move it with xvei vpn port or choose another inbound port")
     return ib
 
 

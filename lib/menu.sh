@@ -55,6 +55,12 @@ menu_status() {
     _svc_line NaiveProxy "$NAIVE_SERVICE.service"
     _svc_line nginx nginx.service
     _svc_line tor tor.service
+    local vpn_kind
+    for vpn_kind in amneziawg wireguard-wss; do
+        local vpn_state
+        vpn_state="$(docker inspect --format '{{if eq (index .Config.Labels "org.xvei.vpn") "'"$vpn_kind"'"}}{{.State.Status}}{{end}}' "xvei-$vpn_kind" 2>/dev/null)"
+        [ -z "$vpn_state" ] || printf '  %-16s %s\n' "$vpn_kind" "$vpn_state"
+    done
     if _xdns_owned "$XDNS_CONTAINER"; then
         docker inspect -f '  XDNS {{index .Config.Labels "org.xvei.xray.version"}}: {{.State.Status}}' "$XDNS_CONTAINER"
     fi
@@ -90,6 +96,7 @@ main_menu() {
         ui_opt 3 "Routing rules" "block / direct / tunnels"
         ui_opt 4 "Routing template" "country / popular, exit mode"
         ui_opt 5 "Website" "auth / static preset / mirror"
+        ui_opt 15 "VPN" "AmneziaWG / WireGuard over WSS / clients"
         ui_group "View"
         ui_opt 6 "Links / QR codes"
         ui_opt 7 "Status" "summary and services"
@@ -120,6 +127,7 @@ main_menu() {
                 local source; source="$(read_value "Source (default/v2fly/runetfreedom/loyalsoldier/iran)")"
                 [ -z "$source" ] || geo_command set "$source" ;;
             14) py monitor ;;
+            15) menu_vpn ;;
             0|"") return 0 ;;
             *) warn "unknown choice" ;;
         esac

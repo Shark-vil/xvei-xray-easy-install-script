@@ -64,7 +64,7 @@ _plan_self() {
     _xvei_code_note
     ui_group "Kept and still running as now"
     ui_li "Xray and $XRAY_CONFIG"
-    ui_li "nginx and the site, WARP, TOR, Hysteria2, Turnable, NaiveProxy, XDNS"
+    ui_li "nginx and the site, WARP, TOR, Hysteria2, Turnable, NaiveProxy, XDNS, VPNs"
     ui_li "certificates, firewall rules"
     [ "$XVEI_ROOT" = "$INSTALL_DIR" ] || ui_li "the git clone $XVEI_ROOT (delete it yourself if you like)"
     echo
@@ -84,6 +84,7 @@ _plan_all() {
         ui_li "xvei's nginx site, certbot hooks"
     fi
     _xvei_code_note
+    ui_li "AmneziaWG and WireGuard over WSS containers and their client profiles"
     ui_group "Kept"
     is_adopted 2>/dev/null && ui_li "Xray itself and its config"
     ui_li "certificates in /etc/letsencrypt, firewall rules"
@@ -113,6 +114,7 @@ _remove_all() {
     local packages="$1" assume_yes="$2" pk
     # read before the teardown: the package list goes with the xvei files
     pk="$(_removable_pkgs | xargs)"
+    py vpn remove-all || return 1
     xdns_apply remove || return 1
     if state_exists && is_adopted; then
         remove_adopted || return 1

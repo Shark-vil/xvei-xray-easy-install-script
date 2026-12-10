@@ -58,13 +58,13 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall geo xdns update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable naive warp tor firewall geo xdns vpn update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
 
 # --- high level flows ------------------------------------------------
-wizard_install() {
+wizard_install() (
     require_root
     if ! state_exists && xray_installed; then
         # an Xray that xvei did not set up: take it over as is, change nothing
@@ -79,15 +79,27 @@ wizard_install() {
     [ -e /usr/local/bin/xvei ] || ln -sf "$XVEI_ROOT/xvei.sh" /usr/local/bin/xvei
     ensure_core_deps
     py init >/dev/null 2>&1 || true
-    py wizard || return 1
-    py set-meta --server-ip "$(server_ip)" >/dev/null || true
-    apply_all || return 1
+    local plan ip rc=0 vpn_rc=0
+    plan="$(mktemp)" || return 1
+    trap 'rm -f -- "$plan"' EXIT
+    ip="$(server_ip)"
+    py wizard --vpn-plan "$plan" --server-ip "$ip" || rc=$?
+    case "$rc" in
+        0) py set-meta --server-ip "$ip" >/dev/null || true
+           apply_all || return 1 ;;
+        4) : ;; # Only standalone VPNs selected.
+        *) return "$rc" ;;
+    esac
+    if [ -s "$plan" ]; then
+        py vpn-install-plan "$plan" || vpn_rc=$?
+    fi
     menu_status
     py show-links
     echo
     ui_dim "Full client config with routing rules: xvei client-config <tag>"
     ui_dim "Manage everything later: xvei"
-}
+    return "$vpn_rc"
+)
 
 self_update() {
     require_root
@@ -148,7 +160,12 @@ xvei - a simple Xray server setup manager
   xvei xdns [status | update]
        add with: xvei add-inbound vless-xdns --tunnel-domain <name> --public-ip <IPv4>
        options: --nameserver <name> --listen <IPv4> --resolver <IPv4> (repeatable)
-  xvei client-config <tag> print the Xray or NaiveProxy client config
+  xvei vpn list [<amneziawg|wireguard-wss>]
+  xvei vpn enable <mode> [--port N] [--host HOST] [--email EMAIL]
+  xvei vpn port <mode> N | xvei vpn disable <mode>
+  xvei vpn add-client|revoke-client <mode> <name>
+  xvei vpn config|link <mode> <name> | xvei vpn command wireguard-wss
+  xvei client-config <tag> [--client NAME]   print the client configuration
   xvei status              services + active template
   xvei show-config [file]  print config.json (JSON5, comments kept) readably
   xvei firewall [status | open | setup]
@@ -194,6 +211,9 @@ case "$cmd" in
                          else _apply_after site "$@"; fi ;;
     set-meta)            _apply_after set-meta "$@" ;;
     links)               py show-links ${1:+--tag "$1"} ;;
+    vpn)                 require_root
+                         [ "${1:-}" != remove-all ] || die "use xvei remove --all"
+                         py vpn "$@" ;;
     xdns)                require_root
                          case "${1:-status}" in
                              status) xdns_status ;;
@@ -204,7 +224,7 @@ case "$cmd" in
                          picked="$(py link "$1" ${2:+--client "$2"} --label)" || exit 1
                          qr_show "${picked%%$'\t'*}" "${picked#*$'\t'}" ;;
     client-config)       [ -n "${1:-}" ] || die "usage: xvei client-config <tag>"
-                         py client-config "$1" ;;
+                         py client-config "$@" ;;
     status)              menu_status ;;
     show-config)         show_config "${1:-}" ;;
     firewall)            case "${1:-status}" in
@@ -231,6 +251,7 @@ case "$cmd" in
                          esac ;;
     remove|uninstall)    xvei_remove "$@" ;;
     _renew-hook)         require_root; cert_renew_hook_run ;;
+    _vpn-certificate)    require_root; vpn_certificate "$1" "$2" ;;
     help|-h|--help)      print_help ;;
     *)                   err "unknown command: $cmd"; print_help; exit 1 ;;
 esac

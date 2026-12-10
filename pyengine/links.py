@@ -14,6 +14,7 @@ import rawlinks
 import routing
 import state as st
 import util
+import vpn
 import xrayconf as xc
 import xdns
 
@@ -61,6 +62,9 @@ def _hysteria2_link(data: dict, rec: dict) -> str:
 def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | None:
     """[(client name, link)] of an inbound; None if there is no such inbound."""
     ib = xc.find_inbound(cfg, tag)
+    profile = vpn.load(tag) if tag in vpn.MODES else None
+    if profile:
+        return [(name, vpn.link(profile, name)) for name in profile["peers"]]
     dns = st.service(data, cfg, xdns.KIND)
     if dns and dns["tag"] == tag:
         return [("", xdns.share_link(dns))] if dns.get("encryption") else []
@@ -106,6 +110,13 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
             continue
         shown = True
         _inbound_title(t, _detail(data, ib) if ib else detail)
+        profile = vpn.load(t) if t == "wireguard-wss" else None
+        if profile:
+            print(vpn.link(profile, ""))
+            _client("Run on the device, then start WireGuard with the exported .conf:",
+                    vpn.wstunnel_command(profile))
+            print("  xvei vpn config wireguard-wss <client>")
+            continue
         tu = st.service(data, cfg, "turnable")
         if tu and tu["tag"] == t:
             link = _turnable_link(tu)
@@ -121,13 +132,17 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
             continue
         found = inbound_links(data, cfg, t) or []
         if not found:
-            reason = ("apply XDNS first" if st.owned_type(data, t) == xdns.KIND
-                      else (_note(data, cfg, ib) if ib else "") or "unknown")
+            if t in vpn.MODES and vpn.load(t):
+                reason = "add a VPN client first"
+            elif st.owned_type(data, t) == xdns.KIND:
+                reason = "apply XDNS first"
+            else:
+                reason = (_note(data, cfg, ib) if ib else "") or "unknown"
             print(util.paint(f"  no link: {reason}", util.DIM))
         for i, (name, link) in enumerate(found):
             if i:
                 print()
-            _client(name if len(found) > 1 else "", link)
+            _client(name if len(found) > 1 or t == "amneziawg" else "", link)
     if not shown:
         print(util.paint("  (no inbounds)", util.DIM))
     print(util.paint("\nQR code: xvei qr <tag> [client]   (menu: Links / QR codes)", util.DIM))
