@@ -21,6 +21,6 @@ except (ValueError, KeyError, StopIteration, TypeError):
 
 # gh_download_asset <repo> <tag> <asset> <sha256> <destination>
 gh_download_asset() {
-    curl -fsSL --max-time 180 -o "$5" "https://github.com/$1/releases/download/$2/$3" &&
+    curl -fL --max-time 180 -o "$5" --progress-bar "https://github.com/$1/releases/download/$2/$3" &&
         printf '%s  %s\n' "$4" "$5" | sha256sum --check --status
 }

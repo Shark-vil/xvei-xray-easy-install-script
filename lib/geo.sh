@@ -86,6 +86,7 @@ _geo_install() (
     trap '[ -z "$unit_tmp" ] || rm -f "$unit_tmp"; [ "$keep" = 1 ] || rm -rf "$stage"' EXIT
     chmod 755 "$stage" || return 1
     while read -r repo asset; do
+        log "checking geodata release: $repo/$asset"
         release="$(gh_release_asset "$repo" "$asset")" || { err "no verified release for $repo/$asset"; return 1; }
         read -r version digest <<< "$release"
         if [ "$repo" = "$previous_repo" ] && [ "$version" != "$previous_version" ]; then
@@ -94,12 +95,14 @@ _geo_install() (
         fi
         previous_repo="$repo"
         previous_version="$version"
+        log "downloading $target ($repo/$asset, $version; timeout 180s)"
         gh_download_asset "$repo" "$version" "$asset" "$digest" "$stage/$target" \
             || { err "download or SHA-256 verification failed: $repo/$asset"; return 1; }
         chmod 644 "$stage/$target" || return 1
         target=geosite.dat
     done <<< "$assets"
     printf '%s\n' "$source" > "$stage/source" || return 1
+    log "validating Xray config with the new geodata"
     XRAY_LOCATION_ASSET="$stage" xray_test "$XRAY_CONFIG" || return 1
 
     if [ -f "$GEO_UNIT" ]; then
