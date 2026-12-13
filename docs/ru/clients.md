@@ -18,6 +18,21 @@
 
 ## Как импортировать профиль
 
+Для отдельных пользователей VLESS, VMess и Trojan доступны команды:
+
+```bash
+xvei client list vless_tls
+xvei client add vless_tls phone@example.org
+xvei links vless_tls
+xvei client remove vless_tls phone@example.org
+```
+
+Добавление генерирует отдельный UUID или пароль и применяет конфигурацию.
+Удаление отзывает доступ только выбранного пользователя. Если на него ссылается
+правило маршрутизации, сначала удалите это правило. Эти команды не изменяют
+единственные учётные данные внешних Hysteria 2, NaïveProxy и Turnable;
+для VPN используйте `xvei vpn add-client` и `xvei vpn revoke-client`.
+
 1. На VPS получите ссылку через `xvei links <тег>` или код через
    `xvei qr <тег>`. Если у подключения несколько пользователей, передайте
    в `xvei qr` имя или номер пользователя вторым аргументом.

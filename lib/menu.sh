@@ -115,12 +115,11 @@ main_menu() {
         ui_opt 9 "config.json"
         ui_group "Maintenance"
         ui_opt 10 "Firewall" "open ports / lockdown (optional)"
-        ui_opt 11 "Updates" "xvei / xray / hysteria2 / turnable / naive / XDNS / geo data"
+        ui_opt 11 "Updates" "xvei / xray / services / WARP / Tor / geo data"
         ui_opt 12 "Backups" "view / compare / roll back / back up now"
         ui_opt 13 "Geodata" "default / v2fly / RunetFreedom / Loyalsoldier / Iran"
         ui_opt 14 "Monitor" "service and connectivity checks"
-        ui_opt 15 "Update WARP or Tor"
-        ui_opt 16 "Uninstall xvei"
+        ui_opt 15 "Uninstall xvei"
         ui_back Exit
         local c; c="$(read_value "Choose" 0)"
         case "$c" in
@@ -140,11 +139,7 @@ main_menu() {
                 local source; source="$(read_value "Source (default/v2fly/runetfreedom/loyalsoldier/iran)")"
                 [ -z "$source" ] || geo_command set "$source" ;;
             14) py monitor ;;
-            15) case "$(read_value 'Update (warp/tor)')" in
-                    warp) warp_update ;;
-                    tor) tor_update ;;
-                esac ;;
-            16) xvei_remove && exit 0 ;;
+            15) xvei_remove && exit 0 ;;
             0|"") return 0 ;;
             *) warn "unknown choice" ;;
         esac

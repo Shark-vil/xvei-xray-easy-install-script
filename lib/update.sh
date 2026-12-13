@@ -130,11 +130,13 @@ _apply_updates() {
     for c in "${_UPD[@]}"; do
         case "$c" in
             xray)      _update_xray || rc=1 ;;
-            hysteria2) _update_hy2 ;;
+            hysteria2) _update_hy2 || rc=1 ;;
             turnable)  turnable_locked _update_turnable || rc=1 ;;
             naive)     naive_install update && systemctl try-restart "$NAIVE_SERVICE" || rc=1 ;;
             xdns)      xdns_apply update || rc=1 ;;
             geo)       xray_update_geo || rc=1 ;;
+            warp)      warp_update || rc=1 ;;
+            tor)       tor_update || rc=1 ;;
         esac
     done
     # xvei last: it replaces the script files this process is running from
@@ -159,6 +161,13 @@ check_updates() {
     _check_naive
     _check_xdns
     _geo_check
+    # Mutable image tags and distro packages are checked by their updater.
+    if command -v docker >/dev/null && docker inspect --type container "$WARP_CONTAINER" >/dev/null 2>&1; then
+        _upd_row warp installed upstream "check during update"; _UPD+=(warp)
+    fi
+    if command -v tor >/dev/null; then
+        _upd_row tor installed distro "check during update"; _UPD+=(tor)
+    fi
     echo
 
     mapfile -t _UPD < <(printf '%s\n' "${_UPD[@]}" | awk 'NF && !seen[$0]++')

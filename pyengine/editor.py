@@ -376,6 +376,39 @@ def sync_cert(data: dict, cfg: dict) -> bool:
     return changed
 
 
+def inbound_clients(data: dict, cfg: dict, tag: str) -> list:
+    ib = xc.find_inbound(cfg, tag)
+    if not ib or ib.get("protocol") not in ("vless", "vmess", "trojan") or st.owned_type(data, tag) == "turnable":
+        util.die("client management requires a VLESS, VMess or Trojan inbound")
+    return ib.setdefault("settings", {}).setdefault("clients", [])
+
+
+def change_client(data: dict, cfg: dict, tag: str, name: str, remove: bool = False) -> bool:
+    if not re.fullmatch(r"[A-Za-z0-9_.@+-]{1,64}", name):
+        util.die("client name must contain 1-64 letters, digits or _.@+-")
+    clients = inbound_clients(data, cfg, tag)
+    matches = [c for c in clients if c.get("email") == name]
+    if remove:
+        if len(matches) != 1:
+            util.die("client name must match exactly one user")
+        if any(name in r.get("user", []) for r in cfg.get("routing", {}).get("rules", [])):
+            util.die("remove routing rules referencing this user first")
+        clients.remove(matches[0])
+    else:
+        if matches:
+            util.die("client already exists")
+        ib = xc.find_inbound(cfg, tag)
+        client = {"email": name}
+        if ib["protocol"] == "trojan":
+            client["password"] = util.rand_password(24)
+        else:
+            client["id"] = util.new_uuid()
+            if clients and clients[0].get("flow"):
+                client["flow"] = clients[0]["flow"]
+        clients.append(client)
+    return True
+
+
 # ---- outbounds --------------------------------------------------------------
 
 def set_builtin(data: dict, cfg: dict, name: str, on: bool) -> bool:

@@ -337,6 +337,17 @@ def cmd_inbound_mode(a) -> int:
     return _finish(editor.set_inbound_mode(data, cfg, a.tag, a.mode), data, cfg)
 
 
+def cmd_client(a) -> int:
+    data, cfg = _load(), _cfg()
+    clients = editor.inbound_clients(data, cfg, a.tag)
+    if a.action == "list":
+        print(json.dumps([{"name": c.get("email", "")} for c in clients]))
+        return 0
+    if not a.name:
+        util.die("client name is required")
+    return _finish(editor.change_client(data, cfg, a.tag, a.name, a.action == "remove"), data, cfg)
+
+
 def cmd_add_outbound(a) -> int:
     data, cfg = _load(), _cfg()
     if a.tag and len(a.items) > 1:
@@ -857,6 +868,12 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("tag")
     im.add_argument("mode", choices=st.SERVICE_MODES)
     im.set_defaults(fn=cmd_inbound_mode)
+
+    cl = sub.add_parser("client")
+    cl.add_argument("action", choices=("list", "add", "remove"))
+    cl.add_argument("tag")
+    cl.add_argument("name", nargs="?")
+    cl.set_defaults(fn=cmd_client)
 
     ao = sub.add_parser("add-outbound")
     ao.add_argument("items", nargs="+", metavar="warp|tor|LINK",

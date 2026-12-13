@@ -159,6 +159,7 @@ xvei - a simple Xray server setup manager
        presets: nebula critters game2048 snake notes
 
   xvei links [tag]         print client share links
+  xvei client list|add|remove <tag> [name]  manage VLESS / VMess / Trojan users
   xvei qr <tag> [client]   print a QR code for one inbound (client: name or number)
   xvei xdns [status | update]
        add with: xvei add-inbound vless-xdns --tunnel-domain <name> --public-ip <IPv4>
@@ -226,6 +227,9 @@ case "$cmd" in
                          else _apply_after site "$@"; fi ;;
     set-meta)            _apply_after set-meta "$@" ;;
     links)               py show-links ${1:+--tag "$1"} ;;
+    client)              require_root
+                         if [ "${1:-}" = list ]; then py client "$@"
+                         else _apply_after client "$@"; fi ;;
     vpn)                 require_root
                          [ "${1:-}" != remove-all ] || die "use xvei remove --all"
                          py vpn "$@" ;;

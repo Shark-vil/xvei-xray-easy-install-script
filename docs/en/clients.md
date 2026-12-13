@@ -1,5 +1,12 @@
 # Clients
 
+Manage individual VLESS, VMess and Trojan users with `xvei client list <tag>`,
+`xvei client add <tag> <name>` and `xvei client remove <tag> <name>`.
+Adding a user generates a separate UUID or password and applies the configuration.
+Remove routing rules referencing a user before revoking that user. Export links
+with `xvei links <tag>`. These commands leave the single external-service
+credentials unchanged; VPN uses `xvei vpn add-client` and `xvei vpn revoke-client`.
+
 For standalone AmneziaWG 3.1 and WireGuard over WSS, see [VPN client setup](vpn.md).
 
 Install the client on your phone or computer. Match the app to the
