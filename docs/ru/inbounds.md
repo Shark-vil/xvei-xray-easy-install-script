@@ -10,6 +10,7 @@ XVEI настраивает серверную часть на Linux VPS. На �
 
 | Тип в XVEI | Что подготовить | Порт по умолчанию | Тег |
 |---|---|---|---|
+| [`vless-tcp-reality`](#vless-tcp-reality) | Публичный IP | `443/tcp` или `8443/tcp` | `vless_vision` |
 | [`vless-xhttp-reality`](#vless-xhttp-reality) | Публичный IP | `443/tcp` или `8443/tcp` | `vless_reality` |
 | [`vless-tls`](#vless-tls) | Домен и сертификат | `443/tcp` | `vless_tls` |
 | [`vless-xhttp-tls`](#vless-xhttp-tls) | Домен и сертификат | `443/tcp` | `vless_xhttp` |
@@ -50,6 +51,20 @@ XVEI настраивает серверную часть на Linux VPS. На �
 Храните ссылки, QR-коды и клиентские конфиги как пароли.
 
 ## VLESS
+
+### VLESS TCP + REALITY + Vision { #vless-tcp-reality }
+
+Замените `site.example.org` на домен доступного с VPS сайта с TLS 1.3 и HTTP/2.
+Домен задаёт [назначение REALITY](https://xtls.github.io/en/config/transports/reality.html)
+и SNI. Клиент видит адрес VPS. XVEI создаёт UUID, ключи X25519 и Short ID.
+
+```bash
+xvei add-inbound vless-tcp-reality --port 443 --dest site.example.org
+xvei client link vless_vision vless_vision
+```
+
+Имя первого пользователя совпадает с тегом входа. Импортируйте ссылку с
+`type=tcp`, `security=reality` и `flow=xtls-rprx-vision`.
 
 ### VLESS XHTTP + REALITY { #vless-xhttp-reality }
 

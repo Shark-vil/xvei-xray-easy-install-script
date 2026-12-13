@@ -109,7 +109,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             ib["ws_path"] = util.token(12)
         if itype.startswith("trojan"):
             ib["password"] = util.token(16)
-    elif itype == "vless-xhttp-reality":
+    elif itype in ("vless-tcp-reality", "vless-xhttp-reality"):
         default_port = "443" if 443 not in used else "8443"
         port = util.port("REALITY listen port", default_port, opts.get("port"))
         if port in used:
@@ -117,10 +117,14 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         dest_in = opts.get("dest") or util.prompt(
             "Masquerade site (SNI to borrow)", reality.DEFAULT_DESTS[0])
         dest, name = reality.normalize_dest(dest_in)
+        if name == (data.get("domain") or "").lower():
+            util.die("REALITY target must differ from this server's domain")
         priv, pub = reality.gen_keypair()
         ib.update(port=port, dest=dest, server_names=[name],
                   private_key=priv, public_key=pub,
-                  short_ids=[reality.gen_short_id()], xhttp_path=util.token(12))
+                  short_ids=[reality.gen_short_id()], email=tag)
+        if itype == "vless-xhttp-reality":
+            ib["xhttp_path"] = util.token(12)
     elif itype == "vless-xhttp-tls":
         ib["xhttp_path"] = util.token(12)
         if not xc.terminator(cfg):
@@ -140,7 +144,10 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         method = opts.get("method") or util.choose(
             "Encryption method",
             [(m, m) for m in ibmod.SS_METHODS], ibmod.SS_METHODS[0])
-        ib.update(port=port, method=method, password=util.rand_password(16))
+        if method not in ibmod.SS_METHODS:
+            util.die("unsupported Shadowsocks method")
+        size = 32 if method in ("2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305") else 16
+        ib.update(port=port, method=method, password=util.rand_password(size))
     elif itype == "hysteria2":
         port = util.port("Hysteria2 UDP port", 443, opts.get("port"))
         if port == (st.service(data, cfg, "turnable") or {}).get("port"):
@@ -380,7 +387,8 @@ def inbound_clients(data: dict, cfg: dict, tag: str) -> list:
     ib = xc.find_inbound(cfg, tag)
     if not ib or ib.get("protocol") not in ("vless", "vmess", "trojan") or st.owned_type(data, tag) == "turnable":
         util.die("client management requires a VLESS, VMess or Trojan inbound")
-    return ib.setdefault("settings", {}).setdefault("clients", [])
+    settings = ib.setdefault("settings", {})
+    return settings.setdefault("users" if "users" in settings else "clients", [])
 
 
 def change_client(data: dict, cfg: dict, tag: str, name: str, remove: bool = False) -> bool:
@@ -405,6 +413,8 @@ def change_client(data: dict, cfg: dict, tag: str, name: str, remove: bool = Fal
             client["id"] = util.new_uuid()
             if clients and clients[0].get("flow"):
                 client["flow"] = clients[0]["flow"]
+            elif not clients and st.owned_type(data, tag) in ("vless-tcp-reality", "vless-tls"):
+                client["flow"] = "xtls-rprx-vision"
         clients.append(client)
     return True
 
@@ -669,6 +679,7 @@ def _list_inbounds(data: dict, cfg: dict, external: bool = False) -> None:
 _INBOUND_CHOICES = [
     ("vless-tls", "VLESS TLS (Vision, :443)"),
     ("vless-ws", "VLESS WebSocket (fallback on :443)"),
+    ("vless-tcp-reality", "VLESS TCP + REALITY + Vision (no domain)"),
     ("vless-xhttp-reality", "VLESS XHTTP + REALITY (site masquerade, no domain)"),
     ("vless-xhttp-tls", "VLESS XHTTP + TLS certificate"),
     (xdns.KIND, "VLESS XDNS (DNS tunnel, UDP :53)"),

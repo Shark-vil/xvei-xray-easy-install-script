@@ -54,7 +54,7 @@ def _hysteria2_link(data: dict, rec: dict) -> str:
     q = {"sni": domain}
     if data.get("cert", {}).get("mode") != "letsencrypt":
         q["insecure"] = "1"
-    label = quote(f"{rec['tag']}@{domain or data.get('server_ip') or 'xvei'}")
+    label = quote(rec["tag"])
     return (f"hysteria2://{quote(rec['password'])}@{rawlinks.host_for(data)}:"
             f"{rec.get('port', 443)}/?{urlencode(q)}#{label}")
 

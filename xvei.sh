@@ -135,7 +135,7 @@ xvei - a simple Xray server setup manager
 
   xvei add-inbound  <type> [--port N] [--dest SNI] [--method M] [--mode xray|native]
                           [--domain D --email E]
-       types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls vless-xdns
+       types: vless-tls vless-ws vless-tcp-reality vless-xhttp-reality vless-xhttp-tls vless-xdns
               trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
                         --dest takes the VK call link)
@@ -160,6 +160,7 @@ xvei - a simple Xray server setup manager
 
   xvei links [tag]         print client share links
   xvei client list|add|remove <tag> [name]  manage VLESS / VMess / Trojan users
+  xvei client link <tag> <name>  print one user's share link
   xvei qr <tag> [client]   print a QR code for one inbound (client: name or number)
   xvei xdns [status | update]
        add with: xvei add-inbound vless-xdns --tunnel-domain <name> --public-ip <IPv4>
@@ -228,7 +229,7 @@ case "$cmd" in
     set-meta)            _apply_after set-meta "$@" ;;
     links)               py show-links ${1:+--tag "$1"} ;;
     client)              require_root
-                         if [ "${1:-}" = list ]; then py client "$@"
+                         if [ "${1:-}" = list ] || [ "${1:-}" = link ]; then py client "$@"
                          else _apply_after client "$@"; fi ;;
     vpn)                 require_root
                          [ "${1:-}" != remove-all ] || die "use xvei remove --all"

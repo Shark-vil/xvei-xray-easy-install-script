@@ -345,6 +345,12 @@ def cmd_client(a) -> int:
         return 0
     if not a.name:
         util.die("client name is required")
+    if a.action == "link":
+        matches = [link for name, link in links.inbound_links(data, cfg, a.tag) or [] if name == a.name]
+        if len(matches) != 1:
+            util.die("expected exactly one link for this client")
+        print(matches[0])
+        return 0
     return _finish(editor.change_client(data, cfg, a.tag, a.name, a.action == "remove"), data, cfg)
 
 
@@ -682,6 +688,7 @@ def cmd_summary(_a) -> int:
 _WIZARD_TYPES = [
     ("vless-tls", "VLESS TLS (Vision)"),
     ("vless-ws", "VLESS WebSocket"),
+    ("vless-tcp-reality", "VLESS TCP + REALITY + Vision"),
     ("vless-xhttp-reality", "VLESS XHTTP + REALITY"),
     ("vless-xhttp-tls", "VLESS XHTTP + TLS cert"),
     (xdns.KIND, "VLESS XDNS (DNS tunnel, UDP :53)"),
@@ -870,7 +877,7 @@ def build_parser() -> argparse.ArgumentParser:
     im.set_defaults(fn=cmd_inbound_mode)
 
     cl = sub.add_parser("client")
-    cl.add_argument("action", choices=("list", "add", "remove"))
+    cl.add_argument("action", choices=("list", "link", "add", "remove"))
     cl.add_argument("tag")
     cl.add_argument("name", nargs="?")
     cl.set_defaults(fn=cmd_client)

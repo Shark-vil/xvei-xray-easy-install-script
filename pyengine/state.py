@@ -22,6 +22,7 @@ DEFAULT_STATE_PATH = "/usr/local/etc/xray/xvei-state.json"
 INBOUND_TYPES = (
     "vless-tls",
     "vless-ws",
+    "vless-tcp-reality",
     "vless-xhttp-reality",
     "vless-xhttp-tls",
     "vless-xdns",

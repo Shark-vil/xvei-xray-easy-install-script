@@ -27,7 +27,7 @@ def _from_xray() -> tuple[str, str] | None:
         m = re.match(r"\s*Private\s*key:\s*(\S+)", line, re.I)
         if m:
             priv = m.group(1)
-        m = re.match(r"\s*Public\s*key:\s*(\S+)", line, re.I)
+        m = re.match(r"\s*(?:Public\s*key|Password(?:\s*\(PublicKey\))?):\s*(\S+)", line, re.I)
         if m:
             pub = m.group(1)
     if priv and pub:
@@ -75,7 +75,10 @@ def normalize_dest(dest: str) -> tuple[str, str]:
     dest = (dest or "").strip()
     if not dest:
         dest = DEFAULT_DESTS[0]
-    host = dest.split("/")[0]
-    if ":" in host:
-        return host, host.split(":")[0]
-    return f"{host}:443", host
+    host, sep, port = dest.lower().partition(":")
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if (len(host) > 253 or not re.fullmatch(rf"(?:{label}\.)+{label}", host)
+            or host.rsplit(".", 1)[-1].isdigit()):
+        util.die("REALITY needs an HTTPS domain without scheme or path, optionally followed by :port")
+    number = util.port("Target port", 443, port if sep else 443)
+    return f"{host}:{number}", host

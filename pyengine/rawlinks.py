@@ -9,7 +9,9 @@ link then takes the port and TLS of that inbound.
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
+import re
 from urllib.parse import quote, urlencode
 
 import xrayconf as xc
@@ -62,17 +64,20 @@ def _tls_params(data: dict, sec_ss: dict) -> dict | None:
         rs = sec_ss.get("realitySettings") or {}
         pbk = x25519_public(rs.get("privateKey") or "")
         names = rs.get("serverNames") or []
-        if not pbk or not names:
+        ids = rs.get("shortIds") or []
+        if not pbk or not names or not names[0] or not ids or not re.fullmatch(r"(?:[a-fA-F0-9]{2}){0,8}", ids[0]):
             return None
         return {"security": "reality", "sni": names[0], "fp": "chrome", "pbk": pbk,
-                "sid": (rs.get("shortIds") or [""])[0]}
+                "sid": ids[0]}
     return {"security": "none"}
 
 
 def _transport_params(ss: dict, host: str) -> dict:
     """`host`: the Host header when the inbound does not set one (the domain
     behind TLS; none with REALITY, whose SNI is someone else's site)."""
-    net = ss.get("network") or "tcp"
+    net = ss.get("method") or ss.get("network") or "tcp"
+    if net == "websocket":
+        net = "ws"
     q: dict = {"type": {"splithttp": "xhttp", "raw": "tcp"}.get(net, net)}
     if net == "ws":
         ws = ss.get("wsSettings") or {}
@@ -93,13 +98,8 @@ def _transport_params(ss: dict, host: str) -> dict:
     return q
 
 
-def _labeller(data: dict, ib: dict, clients: list[dict]):
-    """One client: "tag@host"; several: "tag-email" so they can be told apart."""
-    def label(c: dict) -> str:
-        if len(clients) > 1 and c.get("email"):
-            return f"{ib['tag']}-{c['email']}"
-        return f"{ib['tag']}@{data.get('domain') or data.get('server_ip') or 'xvei'}"
-    return label
+def _label(ib: dict, clients: list[dict], index: int) -> str:
+    return ib["tag"] if len(clients) == 1 else f"{ib['tag']}-{index}"
 
 
 def inbound_links(data: dict, cfg: dict, ib: dict) -> tuple[list[tuple[str, str]], str]:
@@ -116,36 +116,44 @@ def inbound_links(data: dict, cfg: dict, ib: dict) -> tuple[list[tuple[str, str]
     port, sec_ss, carried = where
     tls = _tls_params(data, sec_ss)
     if tls is None:
-        return [], "REALITY keys / server names missing"
+        return [], "invalid REALITY key, server names or short IDs"
     ss = ib.get("streamSettings") or {}
     host = host_for(data, by_ip=tls["security"] == "reality")
+    if tls["security"] == "reality":
+        try:
+            address = ipaddress.ip_address(data.get("server_ip") or "")
+        except ValueError:
+            return [], "missing server IP for REALITY"
+        host = f"[{address}]" if address.version == 6 else str(address)
     default_host = (data.get("domain") or tls.get("sni", "")) if tls["security"] == "tls" else ""
     q_base = {**tls, **_transport_params(ss, default_host)}
     q_base = {k: v for k, v in q_base.items() if v != "" or k == "path"}
-    if carried and q_base["type"] in ("ws", "httpupgrade", "tcp"):
+    if carried and q_base["type"] in ("ws", "httpupgrade", "tcp", "xhttp"):
         # behind the :443 fallbacks only HTTP/1.1 reaches them (h2 goes to the site)
         q_base["alpn"] = "http/1.1"
 
     out: list[tuple[str, str]] = []
     if proto == "shadowsocks":
         clients = settings.get("clients") or [settings]
-        label = _labeller(data, ib, clients)
-        for c in clients:
+        for index, c in enumerate(clients, 1):
             method = c.get("method") or settings.get("method")
             pw = c.get("password")
             if not method or not pw:
                 continue
             if method.startswith("2022-") and c is not settings and settings.get("password"):
                 pw = f"{settings['password']}:{pw}"
-            info = base64.urlsafe_b64encode(f"{method}:{pw}".encode()).decode().rstrip("=")
-            out.append((c.get("email") or "", f"ss://{info}@{host}:{port}#{quote(label(c))}"))
+            info = (f"{method}:{quote(pw, safe='')}" if method.startswith("2022-") else
+                    base64.urlsafe_b64encode(f"{method}:{pw}".encode()).decode().rstrip("="))
+            out.append((c.get("email") or "", f"ss://{info}@{host}:{port}#{quote(_label(ib, clients, index))}"))
         return out, "" if out else "no clients"
 
-    clients = [c for c in settings.get("clients") or [] if isinstance(c, dict)]
-    label = _labeller(data, ib, clients)
-    for c in clients:
+    clients = [c for c in settings.get("users", settings.get("clients")) or [] if isinstance(c, dict)]
+    if proto == "vless" and settings.get("decryption", "none") != "none":
+        return [], "VLESS Encryption needs matching client parameters"
+    for index, c in enumerate(clients, 1):
+        label = _label(ib, clients, index)
         if proto == "vmess":
-            j = {"v": "2", "ps": label(c), "add": host, "port": str(port), "id": c.get("id", ""),
+            j = {"v": "2", "ps": label, "add": host, "port": str(port), "id": c.get("id", ""),
                  "aid": "0", "scy": "auto", "net": q_base["type"], "type": "none",
                  "host": q_base.get("host", ""), "path": q_base.get("path", ""),
                  "tls": "" if tls["security"] == "none" else tls["security"],
@@ -158,13 +166,14 @@ def inbound_links(data: dict, cfg: dict, ib: dict) -> tuple[list[tuple[str, str]
         q = dict(q_base)
         if proto == "vless":
             q = {"encryption": "none", **q}
-            if c.get("flow"):
-                q["flow"] = c["flow"]
+            flow = c.get("flow") or settings.get("flow")
+            if flow:
+                q["flow"] = flow
             cred = c.get("id", "")
         else:
             cred = quote(c.get("password", ""), safe="")
         out.append((c.get("email") or "",
-                    f"{proto}://{cred}@{host}:{port}?{urlencode(q)}#{quote(label(c))}"))
+                    f"{proto}://{cred}@{host}:{port}?{urlencode(q)}#{quote(label)}"))
     return out, "" if out else "no clients"
 
 

@@ -76,6 +76,7 @@ XVEI может запросить его в терминале. **Тег** — 
 |---|---|---|
 | `vless-tls` | `vless_tls` | `443/tcp` |
 | `vless-ws` | `vless_ws` | Общий `443/tcp` через `vless-tls` |
+| `vless-tcp-reality` | `vless_vision` | Vision, `443/tcp` или `8443/tcp` |
 | `vless-xhttp-reality` | `vless_reality` | Предлагает `443/tcp`, если занят — `8443/tcp` |
 | `vless-xhttp-tls` | `vless_xhttp` | `443/tcp` отдельно или через `vless-tls` |
 | `trojan-tcp` | `trojan` | Общий `443/tcp` через `vless-tls` |
@@ -92,7 +93,7 @@ XVEI может запросить его в терминале. **Тег** — 
 | `--tag T` | Все | Задаёт уникальный тег. Без флага берётся тег из таблицы выше. |
 | `--domain D`, `--email E` | TLS-подключения и NaïveProxy | Первоначальный домен и e-mail сертификата в одной операции. Для явной смены существующего домена используйте `set-meta`. |
 | `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Выбирает внешний порт. Для XDNS допустим только `53`. Для NaïveProxy нельзя использовать `80`, `8080` и `8081`. |
-| `--dest HOST[:PORT]` | `vless-xhttp-reality` | HTTPS-узел и имя для REALITY. По умолчанию предлагается `www.microsoft.com:443`. |
+| `--dest HOST[:PORT]` | `vless-tcp-reality`, `vless-xhttp-reality` | HTTPS-узел и имя для REALITY. По умолчанию предлагается `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Ссылка на публичный звонок или его идентификатор. Если опущена, XVEI запросит её. |
 | `--method CIPHER` | `shadowsocks` | Шифр. Без флага появится список с первым вариантом `2022-blake3-aes-128-gcm`. |
 | `--mode xray\|native` | Hysteria 2, NaïveProxy, Turnable | `xray` использует маршрутизацию основного Xray и является значением по умолчанию в CLI. `native` подключается напрямую с VPS. |
@@ -153,6 +154,8 @@ xvei remove-inbound ss
 ```
 
 ### `links` { #links }
+
+`xvei client link <тег> <имя>` выводит только ссылку указанного пользователя VLESS, VMess или Trojan.
 
 `xvei links [тег]` выводит все профили или профили одного подключения.
 Для Turnable дополнительно выводятся команда запуска и параметры для выбранного режима.

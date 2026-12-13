@@ -74,6 +74,7 @@ lists the main Xray connections. Existing CLI commands remain supported.
 |---|---|---|
 | `vless-tls` | `vless_tls` | `443/tcp` |
 | `vless-ws` | `vless_ws` | Shared `443/tcp` via `vless-tls` |
+| `vless-tcp-reality` | `vless_vision` | Vision, `443/tcp` or `8443/tcp` |
 | `vless-xhttp-reality` | `vless_reality` | Suggests `443/tcp`, or `8443/tcp` if in use |
 | `vless-xhttp-tls` | `vless_xhttp` | `443/tcp` on its own or via `vless-tls` |
 | `trojan-tcp` | `trojan` | Shared `443/tcp` via `vless-tls` |
@@ -90,7 +91,7 @@ lists the main Xray connections. Existing CLI commands remain supported.
 | `--tag T` | All types | Sets a unique tag. Defaults to the tag in the table above. |
 | `--domain D`, `--email E` | TLS connections and NaïveProxy | Initial domain and certificate email in the same operation. An existing domain is kept; use `set-meta` for an explicit domain change. |
 | `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Selects the public port. XDNS accepts only `53`. NaïveProxy cannot use `80`, `8080` or `8081`. |
-| `--dest HOST[:PORT]` | `vless-xhttp-reality` | HTTPS host and name for REALITY. Suggests `www.microsoft.com:443`. |
+| `--dest HOST[:PORT]` | `vless-tcp-reality`, `vless-xhttp-reality` | HTTPS host and name for REALITY. Suggests `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Public call link or its ID. XVEI prompts if omitted. |
 | `--method CIPHER` | `shadowsocks` | Cipher. If omitted, the chooser starts at `2022-blake3-aes-128-gcm`. |
 | `--mode xray\|native` | Hysteria 2, NaïveProxy, Turnable | `xray` uses the main Xray routing rules and is the CLI default. `native` connects directly from the VPS. |
@@ -151,6 +152,8 @@ xvei remove-inbound ss
 ```
 
 ### `links` { #links }
+
+`xvei client link <tag> <name>` prints one VLESS, VMess or Trojan user's link by exact name.
 
 `xvei links [tag]` prints all profiles or the profiles for one inbound.
 For Turnable, it also prints the client launch command and settings for the

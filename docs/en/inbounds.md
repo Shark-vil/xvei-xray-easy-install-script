@@ -10,6 +10,7 @@ serve several connection types.
 
 | XVEI type | What you need | Default port | Tag |
 |---|---|---|---|
+| [`vless-tcp-reality`](#vless-tcp-reality) | Public IP | `443/tcp` or `8443/tcp` | `vless_vision` |
 | [`vless-xhttp-reality`](#vless-xhttp-reality) | Public IP | `443/tcp` or `8443/tcp` | `vless_reality` |
 | [`vless-tls`](#vless-tls) | Domain and certificate | `443/tcp` | `vless_tls` |
 | [`vless-xhttp-tls`](#vless-xhttp-tls) | Domain and certificate | `443/tcp` | `vless_xhttp` |
@@ -50,6 +51,21 @@ with `xvei links`, `xvei qr` and `xvei remove-inbound`. Treat links,
 QR codes and client configs as credentials.
 
 ## VLESS
+
+### VLESS TCP + REALITY + Vision { #vless-tcp-reality }
+
+Choose a reachable HTTPS site supporting TLS 1.3 and HTTP/2. Replace
+`site.example.org` with that site's DNS name. Clients see the VPS address.
+The [REALITY target](https://xtls.github.io/en/config/transports/reality.html)
+supplies the SNI. XVEI generates the UUID, X25519 keys and Short ID.
+
+```bash
+xvei add-inbound vless-tcp-reality --port 443 --dest site.example.org
+xvei client link vless_vision vless_vision
+```
+
+The initial user has the inbound tag as its name. Import the link with
+`type=tcp`, `security=reality` and `flow=xtls-rprx-vision`.
 
 ### VLESS XHTTP + REALITY { #vless-xhttp-reality }
 

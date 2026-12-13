@@ -81,24 +81,25 @@ def _vless_ws(ib: dict, data: dict) -> dict:
     }
 
 
-def _vless_xhttp_reality(ib: dict, data: dict) -> dict:
+def _vless_reality(ib: dict, data: dict) -> dict:
+    vision = ib["type"] == "vless-tcp-reality"
     return {
         "listen": "0.0.0.0",
         "port": ib["port"],
         "protocol": "vless",
         "tag": ib["tag"],
-        "settings": {"clients": _clients(ib), "decryption": "none"},
+        "settings": {"clients": _clients(ib, flow="xtls-rprx-vision" if vision else None), "decryption": "none"},
         "streamSettings": {
-            "network": "xhttp",
+            "network": "tcp" if vision else "xhttp",
             "security": "reality",
             "realitySettings": {
                 "show": False,
-                "dest": ib["dest"],
+                "target": ib["dest"],
                 "serverNames": ib["server_names"],
                 "privateKey": ib["private_key"],
                 "shortIds": ib["short_ids"],
             },
-            "xhttpSettings": {"path": "/" + ib["xhttp_path"], "mode": "auto"},
+            **({} if vision else {"xhttpSettings": {"path": "/" + ib["xhttp_path"], "mode": "auto"}}),
         },
         "sniffing": SNIFF,
     }
@@ -232,7 +233,8 @@ def _local_socks(ib: dict, data: dict) -> dict:
 _BUILDERS = {
     "vless-tls": _vless_tls,
     "vless-ws": _vless_ws,
-    "vless-xhttp-reality": _vless_xhttp_reality,
+    "vless-tcp-reality": _vless_reality,
+    "vless-xhttp-reality": _vless_reality,
     "vless-xhttp-tls": _vless_xhttp_tls,
     "trojan-tcp": _trojan_tcp,
     "trojan-ws": _trojan_ws,
@@ -265,6 +267,7 @@ def default_tag(itype: str) -> str:
     return {
         "vless-tls": "vless_tls",
         "vless-ws": "vless_ws",
+        "vless-tcp-reality": "vless_vision",
         "vless-xhttp-reality": "vless_reality",
         "vless-xhttp-tls": "vless_xhttp",
         "vless-xdns": "xdns",
