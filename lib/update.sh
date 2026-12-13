@@ -103,7 +103,7 @@ _check_xdns() {
 
 _update_xray() {
     log "updating xray-core"
-    bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install -u root || { err "xray update failed"; return 1; }
+    bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install || { err "xray update failed"; return 1; }
     if [ -f "$XRAY_CONFIG" ] && ! xray_test "$XRAY_CONFIG"; then
         warn "the new xray rejects the current config; check: xvei apply"
         return 1

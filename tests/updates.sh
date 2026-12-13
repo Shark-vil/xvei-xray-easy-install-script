@@ -2,6 +2,30 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source lib/update.sh
+(
+    source lib/xray.sh
+    log() { :; }
+    err() { echo "$*" >&2; }
+    die() { err "$*"; exit 1; }
+    # The upstream installer accepts install without the removed -u option.
+    curl() { printf '%s\n' '[[ $# = 1 && $1 = install ]] || exit 2' 'exit "${installer_rc:-0}"'; }
+    installed_checks=0
+    xray_installed() { ((installed_checks++ > 0)); }
+    xray_install
+    [[ $installed_checks = 2 ]]
+
+    XRAY_CONFIG=/dev/null
+    restarted=0
+    xray_restart() { restarted=1; }
+    check_service() { [[ $1 = xray && $restarted = 1 ]]; }
+    _update_xray
+    [[ $restarted = 1 ]]
+
+    export installer_rc=1
+    restarted=0
+    if _update_xray; then echo 'lost installer failure' >&2; exit 1; fi
+    [[ $restarted = 0 ]]
+)
 _UPD=(warp tor hysteria2)
 seen=()
 warp_update() { seen+=(warp); }

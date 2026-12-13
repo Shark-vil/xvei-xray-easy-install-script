@@ -26,7 +26,7 @@ xray_install() {
     curl -fsSL --head "$XRAY_INSTALL_URL" >/dev/null \
         || die "cannot reach $XRAY_INSTALL_URL"
     log "installing xray-core via XTLS/Xray-install"
-    bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install -u root
+    bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install
     xray_installed || die "xray install failed"
 }
 
