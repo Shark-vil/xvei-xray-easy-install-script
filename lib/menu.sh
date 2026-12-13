@@ -75,6 +75,17 @@ menu_status() {
     fi
 }
 
+menu_services() {
+    ui_header "Services / VPN"
+    ui_opt 1 "Proxy / DNS services" "Hysteria2 / NaiveProxy / Turnable / XDNS"
+    ui_opt 2 "VPN" "AmneziaWG / WireGuard over WSS / clients"
+    ui_back
+    case "$(read_value Choose 0)" in
+        1) py menu services; _menu_apply_if_changed $? ;;
+        2) menu_vpn ;;
+    esac
+}
+
 main_menu() {
     require_root
     if ! state_exists; then
@@ -97,19 +108,19 @@ main_menu() {
         ui_opt 3 "Routing rules" "block / direct / tunnels"
         ui_opt 4 "Routing template" "country / popular, exit mode"
         ui_opt 5 "Website" "auth / static preset / mirror"
-        ui_opt 15 "VPN" "AmneziaWG / WireGuard over WSS / clients"
+        ui_opt 6 "Services / VPN" "Hysteria2 / NaiveProxy / Turnable / XDNS / VPN"
         ui_group "View"
-        ui_opt 6 "Links / QR codes"
-        ui_opt 7 "Status" "summary and services"
-        ui_opt 8 "config.json"
+        ui_opt 7 "Links / QR codes"
+        ui_opt 8 "Status" "summary and services"
+        ui_opt 9 "config.json"
         ui_group "Maintenance"
-        ui_opt 9 "Firewall" "open ports / lockdown (optional)"
-        ui_opt 10 "Updates" "xvei / xray / hysteria2 / turnable / naive / XDNS / geo data"
-        ui_opt 11 "Backups" "view / compare / roll back / back up now"
-        ui_opt 12 "Uninstall xvei"
+        ui_opt 10 "Firewall" "open ports / lockdown (optional)"
+        ui_opt 11 "Updates" "xvei / xray / hysteria2 / turnable / naive / XDNS / geo data"
+        ui_opt 12 "Backups" "view / compare / roll back / back up now"
         ui_opt 13 "Geodata" "default / v2fly / RunetFreedom / Loyalsoldier / Iran"
         ui_opt 14 "Monitor" "service and connectivity checks"
-        ui_opt 16 "Update WARP or Tor"
+        ui_opt 15 "Update WARP or Tor"
+        ui_opt 16 "Uninstall xvei"
         ui_back Exit
         local c; c="$(read_value "Choose" 0)"
         case "$c" in
@@ -118,22 +129,22 @@ main_menu() {
             3) py menu rules;     _menu_apply_if_changed $? ;;
             4) py menu template;  _menu_apply_if_changed $? ;;
             5) py menu site;      _menu_apply_if_changed $? ;;
-            6) menu_links ;;
-            7) menu_status ;;
-            8) show_config ;;
-            9) menu_firewall ;;
-            10) check_updates ;;
-            11) py menu backups;  _menu_apply_if_changed $? ;;
-            12) xvei_remove && exit 0 ;;
+            6) menu_services ;;
+            7) menu_links ;;
+            8) menu_status ;;
+            9) show_config ;;
+            10) menu_firewall ;;
+            11) check_updates ;;
+            12) py menu backups;  _menu_apply_if_changed $? ;;
             13) geo_command status
                 local source; source="$(read_value "Source (default/v2fly/runetfreedom/loyalsoldier/iran)")"
                 [ -z "$source" ] || geo_command set "$source" ;;
             14) py monitor ;;
-            15) menu_vpn ;;
-            16) case "$(read_value 'Update (warp/tor)')" in
+            15) case "$(read_value 'Update (warp/tor)')" in
                     warp) warp_update ;;
                     tor) tor_update ;;
                 esac ;;
+            16) xvei_remove && exit 0 ;;
             0|"") return 0 ;;
             *) warn "unknown choice" ;;
         esac

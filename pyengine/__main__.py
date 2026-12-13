@@ -316,7 +316,7 @@ def cmd_set_meta(a) -> int:
 def cmd_add_inbound(a) -> int:
     data, cfg = _load(), _cfg()
     opts = {k: v for k, v in vars(a).items()
-            if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps", "mode",
+            if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps", "mode", "domain", "email",
                      "tunnel_domain", "nameserver", "listen", "public_ip", "resolver") and v is not None}
     external = a.type == xdns.KIND
     if not external and opts.keys() & {"tunnel_domain", "nameserver", "listen", "public_ip", "resolver"}:
@@ -396,6 +396,7 @@ def cmd_menu(a) -> int:
     data, cfg = _load(), _cfg()
     fn = {
         "inbounds": editor.menu_inbounds,
+        "services": lambda data, cfg: editor.menu_inbounds(data, cfg, external=True),
         "outbounds": editor.menu_outbounds,
         "rules": editor.menu_rules,
         "template": editor.menu_template,
@@ -833,6 +834,8 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--method")
     ai.add_argument("--mode", choices=st.SERVICE_MODES)
     ai.add_argument("--tag")
+    ai.add_argument("--domain")
+    ai.add_argument("--email")
     ai.add_argument("--up-mbps", dest="up_mbps", type=int)
     ai.add_argument("--down-mbps", dest="down_mbps", type=int)
     ai.add_argument("--tunnel-domain")
@@ -886,7 +889,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     mn = sub.add_parser("menu")
     mn.add_argument("section",
-                    choices=["inbounds", "outbounds", "rules", "template", "site", "backups"])
+                    choices=["inbounds", "services", "outbounds", "rules", "template", "site", "backups"])
     mn.set_defaults(fn=cmd_menu)
 
     stp = sub.add_parser("site")

@@ -8,7 +8,7 @@ fw_ufw() {
     local python mode="$1" ports
     python="$(find_python)" || return 1
     mapfile -t ports < <(fw_needed_ports)
-    "$python" "$XVEI_ROOT/lib/ufw-engine.py" "$mode" "${SSH_CONNECTION:-}" "${ports[@]}"
+    "$python" "$XVEI_ROOT/lib/ufw-engine.py" "$mode" "${SSH_CONNECTION:-}" "${ports[@]}" "${@:2}"
 }
 
 # active backend: ufw | firewalld | none
@@ -77,6 +77,7 @@ _fw_missing() {  # <backend> -> needed ports that are closed, one per line
 
 # Called by apply_all before provisioning (certbot needs :80 reachable).
 fw_check() {
+    if [ "${XVEI_OPEN_FIREWALL:-}" = 1 ]; then fw_open; return; fi
     local be; be="$(fw_backend)"
     [ "$be" = none ] && return 0
     if [ "$be" = ufw ]; then
@@ -117,7 +118,10 @@ fw_open() {
         log "no active firewall (ufw / firewalld) - nothing to open"
         return 0
     fi
-    if [ "$be" = ufw ]; then fw_ufw open; return; fi
+    if [ "$be" = ufw ]; then
+        if [ "${XVEI_OPEN_FIREWALL:-}" = 1 ]; then fw_ufw open-approved; else fw_ufw open; fi
+        return
+    fi
     local missing; mapfile -t missing < <(_fw_missing "$be")
     if [ "${#missing[@]}" -eq 0 ]; then ok "all needed ports are already open"; return 0; fi
     _fw_allow "$be" "${missing[@]}" && ok "opened in $be: ${missing[*]}"

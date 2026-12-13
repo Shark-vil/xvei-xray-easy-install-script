@@ -91,7 +91,7 @@ apply_all() {
 
     # 0. an active firewall would silently break certbot (:80) and clients;
     #    offer to open what is missing (additive only, never enables one)
-    fw_check
+    fw_check || return 1
 
     # 1. provision external resources.
     #    cert_issue may stop nginx/xray for a standalone challenge; nginx_setup

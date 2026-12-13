@@ -42,15 +42,18 @@ def _port_owner(cfg: dict, port: int) -> str:
     return next((x.get("tag") or "?" for x in xc.inbounds(cfg) if xc.port_of(x) == port), "?")
 
 
-def _ensure_domain(data: dict) -> None:
+def _ensure_domain(data: dict, domain: str | None = None, email: str | None = None) -> None:
+    if domain is not None:
+        naiveconf.validate_domain(domain)
+        if data.get("domain") and data["domain"] != domain:
+            util.die("a different domain is already configured; change it with set-meta first")
     if data.get("domain"):
         return
-    dom = util.prompt("Your real domain (A record -> this server)")
-    if not dom:
-        util.die("this inbound type needs a domain")
+    dom = domain or util.prompt("Your real domain (A record -> this server)")
+    naiveconf.validate_domain(dom)
     data["domain"] = dom
     if not data.get("email"):
-        data["email"] = util.prompt("Email for Let's Encrypt", f"admin@{dom}")
+        data["email"] = email or (f"admin@{dom}" if domain else util.prompt("Email for Let's Encrypt", f"admin@{dom}"))
     data["cert"]["mode"] = "letsencrypt"
     data["cert"]["fullchain"] = f"/etc/letsencrypt/live/{dom}/fullchain.pem"
     data["cert"]["privkey"] = f"/etc/letsencrypt/live/{dom}/privkey.pem"
@@ -84,7 +87,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         util.die("Hysteria2 is already configured on this server outside xvei "
                  "(/etc/hysteria/config.yaml); xvei will not overwrite it")
     if itype in st.TLS_TYPES or itype == "naive":
-        _ensure_domain(data)
+        _ensure_domain(data, opts.get("domain"), opts.get("email"))
     ib: dict = {"type": itype, "tag": tag, "uuid": util.new_uuid(),
                 "email": data.get("email") or "user@xvei"}
     used = _used_ports(data, cfg)
@@ -108,7 +111,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             ib["password"] = util.token(16)
     elif itype == "vless-xhttp-reality":
         default_port = "443" if 443 not in used else "8443"
-        port = int(opts.get("port") or util.prompt("REALITY listen port", default_port))
+        port = util.port("REALITY listen port", default_port, opts.get("port"))
         if port in used:
             util.die(f"port {port} is already used by {_port_owner(cfg, port)}")
         dest_in = opts.get("dest") or util.prompt(
@@ -129,7 +132,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             ib["standalone"] = True
             ib["port"] = 443
     elif itype == "shadowsocks":
-        port = int(opts.get("port") or util.prompt("Shadowsocks port", "5465"))
+        port = util.port("Shadowsocks port", 5465, opts.get("port"))
         if port == 53 and st.service(data, cfg, xdns.KIND):
             util.die("port 53/udp is already used by XDNS")
         if port in used:
@@ -139,7 +142,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             [(m, m) for m in ibmod.SS_METHODS], ibmod.SS_METHODS[0])
         ib.update(port=port, method=method, password=util.rand_password(16))
     elif itype == "hysteria2":
-        port = int(opts.get("port") or util.prompt("Hysteria2 UDP port", "443"))
+        port = util.port("Hysteria2 UDP port", 443, opts.get("port"))
         if port == (st.service(data, cfg, "turnable") or {}).get("port"):
             util.die(f"port {port}/udp is already used by Turnable")
         if port == 53 and st.service(data, cfg, xdns.KIND):
@@ -154,7 +157,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
     elif itype == "turnable":
         util.warn("Turnable is UNSTABLE and NOT anonymous: VK relays the traffic "
                   "and sees this server's real IP address; VK can break it at any time.")
-        port = int(opts.get("port") or util.prompt("Turnable UDP port", "56000"))
+        port = util.port("Turnable UDP port", 56000, opts.get("port"))
         if port == 53 and st.service(data, cfg, xdns.KIND):
             util.die("port 53/udp is already used by XDNS")
         if port in used:
@@ -181,11 +184,9 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         naiveconf.validate_domain(data.get("domain"))
         tcp_ports = xc.used_ports(cfg)
         default_port = 443 if 443 not in tcp_ports else 8443
-        while default_port in tcp_ports:
+        while default_port in tcp_ports or f"{default_port}/tcp" in vpn.public_ports():
             default_port += 1
-        port = opts.get("port")
-        if port is None:
-            port = int(util.prompt("NaiveProxy HTTPS port", str(default_port)))
+        port = util.port("NaiveProxy HTTPS port", default_port, opts.get("port"))
         if not 1 <= port <= 65535 or port in (80, 8080, 8081):
             util.die("NaiveProxy needs a TCP port in 1–65535 other than 80, 8080 or 8081")
         if port in tcp_ports:
@@ -216,6 +217,8 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
         util.die("--mode only applies to Hysteria2, NaiveProxy and Turnable")
     if itype in st.SERVICES:
         mode = mode or "xray"
+    if itype in st.FALLBACK_TYPES and not xc.terminator(cfg):
+        add_inbound(data, cfg, "vless-tls", domain=opts.get("domain"), email=opts.get("email"))
     ib = _new_record(data, cfg, itype, opts)
     obj = ibmod.build(ib, data) if mode != "native" and itype != xdns.KIND else None
 
@@ -610,8 +613,18 @@ def menu_site(data: dict, cfg: dict) -> bool:
     return set_site(data, cfg, kind, proxy_url)
 
 
-def _list_inbounds(data: dict, cfg: dict) -> None:
-    ibs = st.inbound_rows(data, cfg)
+def _menu_rows(data: dict, cfg: dict, external: bool) -> list[tuple[str, str]]:
+    services = {rec["tag"]: (kind, rec) for kind in st.EXTERNAL_INBOUNDS
+                for rec in [st.service(data, cfg, kind)] if rec}
+    if external:
+        return [(tag, f"{kind} :{rec['port']} · route={rec.get('mode', 'xray')}")
+                for tag, (kind, rec) in services.items()]
+    return [(tag, detail) for tag, detail in st.inbound_rows(data, cfg)
+            if tag not in vpn.MODES and tag not in services]
+
+
+def _list_inbounds(data: dict, cfg: dict, external: bool = False) -> None:
+    ibs = _menu_rows(data, cfg, external)
     if not ibs:
         _none()
     for tag, detail in ibs:
@@ -636,21 +649,23 @@ _INBOUND_CHOICES = [
 ]
 
 
-def menu_inbounds(data: dict, cfg: dict) -> bool:
+def menu_inbounds(data: dict, cfg: dict, external: bool = False) -> bool:
     while True:
-        util.header("Inbounds")
-        _list_inbounds(data, cfg)
+        util.header("External services" if external else "Xray inbounds")
+        _list_inbounds(data, cfg, external)
         print()
         act = util.choose("Action", [
-            ("add", "Add inbound"),
-            ("mode", "Change service routing mode"),
-            ("del", "Remove inbound"),
+            ("add", "Add service" if external else "Add inbound"),
+        ] + ([("mode", "Change service routing mode")] if external else []) + [
+            ("del", "Remove service" if external else "Remove inbound"),
             ("back", "Back"),
         ], "back")
         if act == "back":
             return False
         if act == "add":
-            itype = util.choose("Type", _INBOUND_CHOICES + [("back", "Back")], "back")
+            choices = [(kind, label) for kind, label in _INBOUND_CHOICES
+                       if (kind in st.EXTERNAL_INBOUNDS) == external]
+            itype = util.choose("Type", choices + [("back", "Back")], "back")
             mode = choose_service_mode() if itype in st.SERVICES else None
             if itype != "back" and add_inbound(data, cfg, itype, mode=mode):
                 return True
@@ -661,7 +676,7 @@ def menu_inbounds(data: dict, cfg: dict) -> bool:
             if tag != "back" and set_inbound_mode(data, cfg, tag, choose_service_mode()):
                 return True
         elif act == "del":
-            opts = [(tag, tag) for tag, _ in st.inbound_rows(data, cfg) if tag != "(no tag)"]
+            opts = [(tag, tag) for tag, _ in _menu_rows(data, cfg, external) if tag != "(no tag)"]
             if not opts:
                 continue
             tag = util.choose("Remove which", opts + [("back", "Back")], "back")

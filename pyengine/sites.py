@@ -65,16 +65,15 @@ def resolve_proxy_url(raw: str) -> str:
 # ever sees a single protocol and the nginx version stops mattering. Without this
 # the h2c stream hits an HTTP/1.1-only nginx and the browser gets
 # ERR_HTTP2_PROTOCOL_ERROR / -902.
-_COMMON = """    server_name _;
-    server_tokens off;
+_COMMON = """    server_tokens off;
 """
 
-_LISTEN_H1 = """    listen 127.0.0.1:8080 default_server;
-    listen [::1]:8080 default_server;
+_LISTEN_H1 = """    listen 127.0.0.1:8080;
+    listen [::1]:8080;
 """
 
-_LISTEN_H2C = """    listen 127.0.0.1:8081 http2 default_server;
-    listen [::1]:8081 http2 default_server;
+_LISTEN_H2C = """    listen 127.0.0.1:8081 http2;
+    listen [::1]:8081 http2;
 """
 
 
@@ -123,5 +122,10 @@ def nginx_vhost(data: dict) -> str:
         auth_basic_user_file /dev/null;
     }
 """
-    block = _COMMON + body + "}\n"
+    domain = data.get("domain")
+    if domain:
+        from naiveconf import validate_domain
+        validate_domain(domain)
+    # Existing default vhosts keep other hosts; XVEI serves its configured domain.
+    block = f"    server_name {domain or '_'};\n" + _COMMON + body + "}\n"
     return f"server {{\n{_LISTEN_H1}{block}\nserver {{\n{_LISTEN_H2C}{block}"

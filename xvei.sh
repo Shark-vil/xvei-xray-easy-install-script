@@ -128,11 +128,13 @@ xvei - a simple Xray server setup manager
 
   xvei                     open the interactive menu (or offer to install)
   xvei install             guided first-time setup
+  xvei init                prepare dependencies / adopt existing Xray without prompts
   xvei edit                interactive menu
   xvei apply               regenerate + validate + restart from the current state
   xvei repair              repair Xray config and Let's Encrypt file access
 
   xvei add-inbound  <type> [--port N] [--dest SNI] [--method M] [--mode xray|native]
+                          [--domain D --email E]
        types: vless-tls vless-ws vless-xhttp-reality vless-xhttp-tls vless-xdns
               trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
@@ -203,6 +205,13 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
     ""|edit|menu)        main_menu ;;
     install)             wizard_install ;;
+    init)                require_root
+                         os_check_supported
+                         ensure_core_deps || exit 1
+                         if ! state_exists && xray_installed && [ -f "$XRAY_CONFIG" ]; then
+                             adopt_preflight
+                             adopt_existing
+                         elif ! state_exists; then py init; fi ;;
     apply)               apply_all ;;
     repair)              xray_repair ;;
     add-inbound)         _apply_after add-inbound "$@" ;;
@@ -266,6 +275,7 @@ case "$cmd" in
     remove|uninstall)    xvei_remove "$@" ;;
     _renew-hook)         require_root; cert_renew_hook_run ;;
     _vpn-certificate)    require_root; vpn_certificate "$1" "$2" ;;
+    _vpn-prepare)        require_root; _docker_install && systemctl start docker ;;
     help|-h|--help)      print_help ;;
     *)                   err "unknown command: $cmd"; print_help; exit 1 ;;
 esac

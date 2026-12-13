@@ -456,9 +456,10 @@ def enable(options: dict, occupied: set[str]) -> None:
         if load(kind) is not None:
             raise ValueError(f"{kind} is already enabled; use the port command to move it")
         check_port(kind, options["port"], occupied)
+        xvei = Path(__file__).resolve().parents[1] / "xvei.sh"
+        subprocess.run(["bash", str(xvei), "_vpn-prepare"], check=True)
         _require_docker()
         if kind == "wireguard-wss":
-            xvei = Path(__file__).resolve().parents[1] / "xvei.sh"
             subprocess.run(["bash", str(xvei), "_vpn-certificate", options["host"], options["email"]], check=True)
         _build(kind)
         keys = _keys(kind)

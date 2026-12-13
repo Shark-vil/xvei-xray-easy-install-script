@@ -64,6 +64,12 @@ xvei set-meta --domain proxy.example.com --email admin@example.com
 Adds a connection and applies the settings. XVEI may prompt for missing values.
 The **tag** is the connection name used to view it, switch its mode or remove it.
 
+Use `xvei init` to prepare dependencies without the interactive wizard (or adopt
+an existing Xray configuration). Pass `--domain` and `--email` with `add-inbound`
+for TLS setup in one operation. Missing VLESS TLS fallback dependencies are created
+automatically. External services are under **Services / VPN**, while **Inbounds**
+lists the main Xray connections. Existing CLI commands remain supported.
+
 | Type | Default tag | Standard port |
 |---|---|---|
 | `vless-tls` | `vless_tls` | `443/tcp` |
@@ -82,6 +88,7 @@ The **tag** is the connection name used to view it, switch its mode or remove it
 | Argument | Applies to | Effect and default |
 |---|---|---|
 | `--tag T` | All types | Sets a unique tag. Defaults to the tag in the table above. |
+| `--domain D`, `--email E` | TLS connections and NaïveProxy | Initial domain and certificate email in the same operation. An existing domain is kept; use `set-meta` for an explicit domain change. |
 | `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Selects the public port. XDNS accepts only `53`. NaïveProxy cannot use `80`, `8080` or `8081`. |
 | `--dest HOST[:PORT]` | `vless-xhttp-reality` | HTTPS host and name for REALITY. Suggests `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Public call link or its ID. XVEI prompts if omitted. |

@@ -1,24 +1,44 @@
 # shellcheck shell=bash
 
-vpn_certificate() {
-    local domain="$1" email="$2" cert="/etc/letsencrypt/live/$1/fullchain.pem"
+vpn_certificate() (
+    local domain="$1" email="$2" cert="/etc/letsencrypt/live/$1/fullchain.pem" nginx_stopped=0
+    trap '[ "$nginx_stopped" = 0 ] || systemctl start nginx' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     [[ "$domain" =~ ^[a-z0-9][a-z0-9.-]*\.[a-z0-9]+$ && "$domain" != *..* ]] || die "invalid WSS hostname"
     if [ ! -s "$cert" ] || [ ! -s "${cert%/*}/privkey.pem" ]; then
-        if [ -n "$(ss -Hltn 'sport = :80')" ]; then
-            die "TCP 80 is busy. Obtain a certificate for $domain using your existing web server or DNS and retry."
-        fi
         if ! command -v certbot >/dev/null 2>&1; then
             ensure_epel
             pkg_update || return 1
             ensure_bin certbot
         fi
-        certbot certonly --standalone --no-directory-hooks --non-interactive --agree-tos --email "$email" \
-            --cert-name "$domain" -d "$domain" || return 1
+        if [ "${XVEI_OPEN_FIREWALL:-}" = 1 ]; then
+            local be; be="$(fw_backend)"
+            case "$be" in
+                ufw) fw_ufw open-approved 80/tcp || return 1 ;;
+                firewalld) _fw_allow "$be" 80/tcp || return 1 ;;
+            esac
+        fi
+        local issued=0
+        if ss -Hltnp 'sport = :80' | grep -q nginx; then
+            systemctl stop nginx || return 1
+            nginx_stopped=1
+        fi
+        if [ -n "$(ss -Hltn 'sport = :80')" ]; then
+            err "TCP 80 is occupied by another service; cannot perform the certificate challenge"
+            return 1
+        fi
+        certbot certonly --standalone --non-interactive --agree-tos --email "$email" \
+            --cert-name "$domain" -d "$domain" && issued=1
+        [ "$nginx_stopped" = 0 ] || systemctl start nginx || return 1
+        nginx_stopped=0
+        [ "$issued" = 1 ] || return 1
+        _cert_install_deploy_hook "$domain"
     fi
     openssl verify -verify_hostname "$domain" -untrusted "$cert" "$cert" >/dev/null ||
         die "WireGuard over WSS needs a valid publicly trusted certificate for $domain"
     if command -v certbot >/dev/null 2>&1; then _cert_enable_renew_timer; fi
-}
+)
 
 menu_vpn() {
     local kind action value

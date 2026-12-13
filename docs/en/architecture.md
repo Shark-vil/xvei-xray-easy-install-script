@@ -1,5 +1,7 @@
 # How it works
 
+[Installation pipeline review against upstream sources](installation-audit.md).
+
 ## Parts
 
 ```mermaid

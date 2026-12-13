@@ -13,10 +13,10 @@ serve several connection types.
 | [`vless-xhttp-reality`](#vless-xhttp-reality) | Public IP | `443/tcp` or `8443/tcp` | `vless_reality` |
 | [`vless-tls`](#vless-tls) | Domain and certificate | `443/tcp` | `vless_tls` |
 | [`vless-xhttp-tls`](#vless-xhttp-tls) | Domain and certificate | `443/tcp` | `vless_xhttp` |
-| [`vless-ws`](#vless-ws) | Existing `vless-tls` | Shared `443/tcp` | `vless_ws` |
-| [`trojan-tcp`](#trojan-tcp) | Existing `vless-tls` | Shared `443/tcp` | `trojan` |
-| [`trojan-ws`](#trojan-ws) | Existing `vless-tls` | Shared `443/tcp` | `trojan_ws` |
-| [`vmess-ws`](#vmess-ws) | Existing `vless-tls` | Shared `443/tcp` | `vmess_ws` |
+| [`vless-ws`](#vless-ws) | Domain; TLS dependency created automatically | Shared `443/tcp` | `vless_ws` |
+| [`trojan-tcp`](#trojan-tcp) | Domain; TLS dependency created automatically | Shared `443/tcp` | `trojan` |
+| [`trojan-ws`](#trojan-ws) | Domain; TLS dependency created automatically | Shared `443/tcp` | `trojan_ws` |
+| [`vmess-ws`](#vmess-ws) | Domain; TLS dependency created automatically | Shared `443/tcp` | `vmess_ws` |
 | [`shadowsocks`](#shadowsocks) | Public IP | `5465/tcp` and `5465/udp` | `ss` |
 | [`hysteria2`](#hysteria2) | Public IP, optional domain | `443/udp` | `hy2` |
 | [`naive`](#naiveproxy) | Linux amd64, domain and trusted certificate | `443/tcp` or a free TCP port from `8443` | `naive` |
@@ -30,7 +30,8 @@ Use Trojan or VMess if your client requires it.
 ## Before you start
 
 1. On a new VPS, run the [setup wizard](getting-started.md). After installation,
-   add connections through `xvei` → **Inbounds** → **Add inbound**, or use
+   add Xray connections through `xvei` → **Inbounds** → **Add inbound** and external
+   services through **Services / VPN** → **Proxy / DNS services** → **Add service**, or use
    the commands below. Run server commands as root.
 2. For regular TLS connections, create an A record pointing your domain to
    the VPS public IPv4. Allow `80/tcp` for Let's Encrypt issuance and
@@ -95,7 +96,7 @@ direct connection, then verify XHTTP support with your CDN.
 
 ### VLESS WebSocket + TLS { #vless-ws }
 
-Set up [VLESS TLS](#vless-tls) first. Then add WebSocket on the same
+XVEI creates [VLESS TLS](#vless-tls) if needed. Add WebSocket on the same
 domain and port.
 
 ```bash
@@ -108,7 +109,7 @@ copy the complete WebSocket path from the link.
 
 ## Trojan and VMess
 
-Set up [VLESS TLS](#vless-tls) for all three types. The install wizard adds
+XVEI creates [VLESS TLS](#vless-tls) for all three types if needed. The install wizard adds
 it automatically. Each option shares its domain, certificate and `443/tcp`.
 
 ### Trojan TCP { #trojan-tcp }
@@ -276,6 +277,6 @@ xvei inbound-mode hy2 native
 xvei remove-inbound hy2
 ```
 
-In the menu, use **Inbounds** → **Change service routing mode** or
+In the menu, use **Services / VPN** → **Proxy / DNS services** → **Change service routing mode** or
 **Remove inbound**. XVEI may ask you to remove related routing rules first.
 Before removing `vless-tls`, remove the connections that share its port.

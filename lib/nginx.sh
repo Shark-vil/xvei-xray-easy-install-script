@@ -22,7 +22,7 @@ _nginx_deploy_site() {
         log "deploying camouflage site from $(basename "$src")"
         rm -rf "$WEBROOT"
         mkdir -p "$WEBROOT"
-        cp -rT "$src" "$WEBROOT"
+        cp -rT "$src" "$WEBROOT" || return 1
         local u
         for u in www-data nginx http; do
             if id "$u" >/dev/null 2>&1; then chown -R "$u:" "$WEBROOT" 2>/dev/null; break; fi
@@ -30,6 +30,7 @@ _nginx_deploy_site() {
         find "$WEBROOT" -type f -exec chmod 644 {} + 2>/dev/null || true
         find "$WEBROOT" -type d -exec chmod 755 {} + 2>/dev/null || true
     fi
+    return 0
 }
 
 # SELinux (CentOS/RHEL/Fedora): nginx may only bind ports labelled http_port_t
@@ -58,27 +59,47 @@ _nginx_selinux() {
     [ -d "$WEBROOT" ] && restorecon -R "$WEBROOT" 2>/dev/null || true
 }
 
-nginx_setup() {
-    ensure_bin nginx
-    local site; site="$(_nginx_site_path)"
+nginx_setup() (
+    ensure_bin nginx || return 1
+    local site work changed=0 committed=0 restarted=0
+    site="$(_nginx_site_path)"
+    work="$(mktemp -d /etc/nginx/.xvei-site.XXXXXX)" || return 1
+    trap '
+        if [ "$changed" = 1 ] && [ "$committed" = 0 ]; then
+            if [ -e "$work/previous" ] || [ -L "$work/previous" ]; then
+                mv -fT "$work/previous" "$site" || { err "nginx rollback failed; backup: $work/previous"; exit 1; }
+            else
+                rm -f "$site"
+            fi
+            if [ -e "$work/default" ] || [ -L "$work/default" ]; then
+                mv -fT "$work/default" "$NGINX_SITE_ENABLED" || { err "nginx rollback failed; backup: $work/default"; exit 1; }
+            fi
+            [ "$restarted" = 0 ] || systemctl restart nginx
+        fi
+        rm -rf "$work"
+    ' EXIT
     log "writing nginx fallback vhost -> $site"
+    py nginx-conf > "$work/new" || { err "failed to render nginx vhost"; return 1; }
+    if [ -e "$site" ] || [ -L "$site" ]; then cp -a "$site" "$work/previous" || return 1; fi
+    mv -fT "$work/new" "$site" || return 1
+    changed=1
     # the stock default site would shadow the fallback; an adopted server's
     # nginx is left as it is
-    if ! is_adopted && [ -e "$NGINX_SITE_ENABLED" ]; then rm -f "$NGINX_SITE_ENABLED"; fi
-    _nginx_deploy_site
-    if ! py nginx-conf > "$site"; then
-        err "failed to render nginx vhost"; return 1
+    if ! is_adopted && [ -e "$NGINX_SITE_ENABLED" ]; then
+        mv -T "$NGINX_SITE_ENABLED" "$work/default" || return 1
     fi
     _nginx_selinux
     if nginx -t 2>/dev/null; then
-        systemctl restart nginx
+        _nginx_deploy_site || return 1
+        restarted=1
+        systemctl restart nginx && check_service nginx || return 1
+        committed=1
         systemctl enable nginx >/dev/null 2>&1 || true
-        check_service nginx || true
     else
         err "nginx config test failed:"; nginx -t || true
         return 1
     fi
-}
+)
 
 nginx_teardown() {
     # nothing to undo unless xvei's vhost is there

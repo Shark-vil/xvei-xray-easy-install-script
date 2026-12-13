@@ -13,10 +13,10 @@ XVEI настраивает серверную часть на Linux VPS. На �
 | [`vless-xhttp-reality`](#vless-xhttp-reality) | Публичный IP | `443/tcp` или `8443/tcp` | `vless_reality` |
 | [`vless-tls`](#vless-tls) | Домен и сертификат | `443/tcp` | `vless_tls` |
 | [`vless-xhttp-tls`](#vless-xhttp-tls) | Домен и сертификат | `443/tcp` | `vless_xhttp` |
-| [`vless-ws`](#vless-ws) | Действующий `vless-tls` | Общий `443/tcp` | `vless_ws` |
-| [`trojan-tcp`](#trojan-tcp) | Действующий `vless-tls` | Общий `443/tcp` | `trojan` |
-| [`trojan-ws`](#trojan-ws) | Действующий `vless-tls` | Общий `443/tcp` | `trojan_ws` |
-| [`vmess-ws`](#vmess-ws) | Действующий `vless-tls` | Общий `443/tcp` | `vmess_ws` |
+| [`vless-ws`](#vless-ws) | Домен; TLS-вход создаётся автоматически | Общий `443/tcp` | `vless_ws` |
+| [`trojan-tcp`](#trojan-tcp) | Домен; TLS-вход создаётся автоматически | Общий `443/tcp` | `trojan` |
+| [`trojan-ws`](#trojan-ws) | Домен; TLS-вход создаётся автоматически | Общий `443/tcp` | `trojan_ws` |
+| [`vmess-ws`](#vmess-ws) | Домен; TLS-вход создаётся автоматически | Общий `443/tcp` | `vmess_ws` |
 | [`shadowsocks`](#shadowsocks) | Публичный IP | `5465/tcp` и `5465/udp` | `ss` |
 | [`hysteria2`](#hysteria2) | Публичный IP, домен по желанию | `443/udp` | `hy2` |
 | [`naive`](#naiveproxy) | Linux amd64, домен и доверенный сертификат | `443/tcp` либо свободный TCP-порт от `8443` | `naive` |
@@ -30,7 +30,8 @@ XVEI настраивает серверную часть на Linux VPS. На �
 ## Перед настройкой
 
 1. На новом VPS запустите [мастер установки](getting-started.md).
-   После установки добавляйте подключения через `xvei` → **Inbounds** → **Add inbound**
+   После установки добавляйте входы Xray через `xvei` → **Inbounds** → **Add inbound**,
+   внешние службы — через **Services / VPN** → **Proxy / DNS services** → **Add service**
    или командами ниже. Серверные команды выполняйте от root.
 2. Для обычных подключений с TLS создайте A-запись домена на публичный IPv4
    VPS. Разрешите `80/tcp` для получения и продления сертификата Let's
@@ -96,7 +97,7 @@ xvei links vless_xhttp
 
 ### VLESS WebSocket + TLS { #vless-ws }
 
-Сначала настройте [VLESS TLS](#vless-tls). Затем добавьте WebSocket на тот же
+XVEI создаст [VLESS TLS](#vless-tls), если его ещё нет. Добавьте WebSocket на тот же
 домен и порт.
 
 ```bash
@@ -109,7 +110,7 @@ xvei links vless_ws
 
 ## Trojan и VMess
 
-Для всех трёх вариантов сначала настройте [VLESS TLS](#vless-tls).
+Для всех трёх вариантов XVEI создаёт [VLESS TLS](#vless-tls), если его ещё нет.
 Мастер установки добавит его сам. Каждый вариант использует тот же домен,
 сертификат и `443/tcp`.
 
@@ -278,7 +279,7 @@ xvei inbound-mode hy2 native
 xvei remove-inbound hy2
 ```
 
-В меню используйте **Inbounds** → **Change service routing mode** или
+В меню используйте **Services / VPN** → **Proxy / DNS services** → **Change service routing mode** или
 **Remove inbound**. Перед переключением или удалением XVEI может попросить
 убрать связанные правила маршрутизации. Для удаления `vless-tls` сначала
 удалите подключения, которые делят его порт.

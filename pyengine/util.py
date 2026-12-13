@@ -166,6 +166,16 @@ def prompt(text: str, default: str | None = None, *, show_default: bool = True) 
     return line
 
 
+def port(text: str, default: int | str, value=None) -> int:
+    while True:
+        raw = str(value) if value is not None else prompt(text, str(default))
+        if raw.isascii() and raw.isdecimal() and 1 <= int(raw) <= 65535:
+            return int(raw)
+        if value is not None:
+            die("port must be a number in 1–65535")
+        warn("Enter a port number in 1–65535")
+
+
 def confirm(text: str, default_yes: bool = True) -> bool:
     d = "Y/n" if default_yes else "y/N"
     ans = prompt(f"{text} {paint(f'({d})', DIM, stream=sys.stderr)}",
