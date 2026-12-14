@@ -1,0 +1,77 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONPATH: pyengine
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  cli:
+    name: CLI and regression tests
+    runs-on: ubuntu-24.04
+    container: debian:bookworm-slim
+    timeout-minutes: 10
+    steps:
+      - name: Install test dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates python3-venv shellcheck util-linux openssl
+          python3 -m venv /tmp/test-env
+          /tmp/test-env/bin/pip install --only-binary=:all: pyzipper==0.4.0
+          echo /tmp/test-env/bin >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check shell and Python sources
+        run: |
+          for file in xvei.sh lib/*.sh tests/*.sh; do bash -n "$file"; done
+          shellcheck -S error xvei.sh lib/*.sh tests/*.sh
+          python3 -m compileall -q pyengine lib tests
+      - name: Run regression suites
+        run: |
+          python3 -c 'import pyzipper'
+          for file in tests/*.py tests/*.sh; do
+            echo "::group::$file"
+            case "$file" in
+              tests/proxies_live.py) echo "Runs in the Xray job" ;;
+              *.py) python3 "$file" ;;
+              *.sh) bash "$file" ;;
+            esac
+            echo "::endgroup::"
+          done
+
+  xray:
+    name: Xray configuration and local connections
+    runs-on: ubuntu-24.04
+    container: debian:bookworm-slim
+    timeout-minutes: 10
+    steps:
+      - name: Install test dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates curl openssl python3 unzip
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and extract Xray 26.11.9
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --max-time 90 -o xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          echo 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82  xray.zip' | sha256sum -c -
+          unzip -q xray.zip xray
+          chmod +x xray
+          ./xray version
+      - name: Validate configurations and exercise SOCKS, HTTP and MASQUE
+        run: XRAY="$RUNNER_TEMP/xray" python3 tests/proxies_live.py
