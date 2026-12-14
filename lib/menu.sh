@@ -8,6 +8,7 @@ _menu_apply_if_changed() {
         0) apply_all ;;
         3) xdns_apply ;;
         5) vaydns_apply_change ;;
+        6) vaydns_apply_change route ;;
         2) log "no changes" ;;
         *) err "operation failed" ;;
     esac

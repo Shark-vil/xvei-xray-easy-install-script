@@ -7,6 +7,7 @@ xrayconf.pending_path) that lib/apply.sh validates and swaps in.
 Exit codes for mutating subcommands:
   0  something changed (caller should apply)
   2  no change
+  6  DNSTT backend changed (caller should update its unit)
   1  error
 """
 from __future__ import annotations
@@ -469,10 +470,15 @@ def cmd_menu(a) -> int:
     }.get(a.section)
     if fn is None:  # backups: restoring stages the config itself
         return 0 if backups.menu(data) else 2
-    before = {kind: data.get(kind) for kind in st.DNS_INBOUNDS}
+    before = {kind: dict(data[kind]) if isinstance(data.get(kind), dict) else None
+              for kind in st.DNS_INBOUNDS}
     changed = fn(data, cfg)
     external = next((kind for kind in before if data.get(kind) != before[kind]), None)
     rc = _finish(changed, data, None if external else cfg)
+    if (external == vaydns.KIND and before[external] and data.get(external)
+            and any(before[external].get(key) != data[external].get(key)
+                    for key in ("backend", "backend_port"))):
+        return 6 if rc == 0 else rc
     return (5 if external == vaydns.KIND else 3) if external and rc == 0 else rc
 
 
