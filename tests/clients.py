@@ -19,6 +19,19 @@ import state
 
 
 class ClientsTest(unittest.TestCase):
+    def test_renamed_xhttp_after_socks_uses_current_tag(self):
+        data, cfg = dict(state.blank_state(), server_ip="192.0.2.1"), {}
+        editor.add_inbound(data, cfg, "vless-xhttp-reality", port=443, dest="site.example.org")
+        ib = cfg["inbounds"][0]
+        old = ib["tag"]
+        ib["tag"] = "vless-xhttp"
+        ib["settings"]["clients"][0]["email"] = "sharkvil"
+        cfg["inbounds"] = [{"protocol": "socks", "tag": name} for name in ("local", "socks-in")] + [ib]
+        self.assertEqual(editor.inbound_clients(data, cfg, ib["tag"])[0]["email"], "sharkvil")
+        self.assertIn("type=xhttp", links.inbound_links(data, cfg, ib["tag"])[0][1])
+        with self.assertRaises(SystemExit):
+            links.print_links(data, cfg, old)
+
     def test_client_link_selects_exact_name_even_when_numeric(self):
         data, cfg = dict(state.blank_state(), server_ip="192.0.2.1"), {}
         editor.add_inbound(data, cfg, "vless-tcp-reality", port=443, dest="site.example.org")

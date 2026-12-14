@@ -174,6 +174,8 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
             if i:
                 print()
             _client(name if len(found) > 1 or t == "amneziawg" else "", link)
+    if tag and not shown:
+        util.die(f"inbound {tag} not found; check the current tag in config.json")
     if not shown:
         print(util.paint("  (no inbounds)", util.DIM))
     print(util.paint("\nQR code: xvei qr <tag> [client]   (menu: Links / QR codes)", util.DIM))
