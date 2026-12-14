@@ -1,5 +1,7 @@
 # Connection types
 
+For AnyTLS, TrustTunnel, ShadowTLS v3, and TUIC, see [`xvei tunnel`](commands.md#tunnel).
+
 XVEI sets up the server on a Linux VPS. Install a [client app](clients.md)
 that supports the chosen protocol on your phone or computer. One VPS can
 serve several connection types.

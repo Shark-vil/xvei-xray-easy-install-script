@@ -193,6 +193,36 @@ umask 077
 xvei client-config vless_reality > client.json
 ```
 
+### `tunnel` { #tunnel }
+
+Runs AnyTLS, TrustTunnel (HTTP/2), ShadowTLS v3, or TUIC as a standalone service. Requires Linux amd64 or arm64 with systemd 247 or later. Use a DNS name with an A record pointing to the server. XVEI uses its configured domain by default.
+
+AnyTLS, TrustTunnel, and TUIC require a valid certificate and key in `/etc/letsencrypt/live/<domain>/`. ShadowTLS requires your own HTTPS server with TLS 1.3 on TCP 443. If its DNS name differs from the tunnel domain, pass it with `--handshake`.
+
+```bash
+sudo xvei tunnel enable anytls --host vpn.example.com
+sudo xvei tunnel enable trusttunnel --host vpn.example.com
+sudo xvei tunnel enable shadowtls --host vpn.example.com --handshake web.example.com
+sudo xvei tunnel enable tuic --host vpn.example.com
+sudo xvei firewall open
+sudo xvei tunnel list
+```
+
+Default ports are 18443/TCP for AnyTLS, 28443/TCP for TrustTunnel, 38443/TCP for ShadowTLS, and 4433/UDP for TUIC. Use `--port` to change the port. If no domain is configured in XVEI, pass `--host` the first time you enable each service.
+
+The first start creates a client named `default`. The TrustTunnel export returns a link to import into its client. For the other protocols, save the output as JSON and run `sing-box run -c client.json`. The local client proxy listens on `127.0.0.1:1080`.
+
+```bash
+sudo xvei tunnel config trusttunnel default
+sudo xvei tunnel add-client anytls phone
+umask 077
+sudo xvei tunnel config anytls phone > client.json
+sudo xvei tunnel revoke-client anytls phone
+sudo xvei tunnel disable anytls
+```
+
+Stopping preserves client profiles. Run `enable` again to use the saved settings.
+
 ## Routing { #routing }
 
 ### `add-outbound` { #add-outbound }

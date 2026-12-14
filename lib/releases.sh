@@ -1,9 +1,11 @@
 # shellcheck shell=bash
-# Resolve a stable GitHub release and its published SHA-256 for one asset.
+# Resolve a stable GitHub release (optionally by tag) and its published asset SHA-256.
 gh_release_asset() {
     local python
     python="$(find_python)" || return 1
-    curl -fsSL --max-time 15 "https://api.github.com/repos/$1/releases/latest" |
+    local resource=latest
+    if [ -n "${3:-}" ]; then resource="tags/$3"; fi
+    curl -fsSL --max-time 15 "https://api.github.com/repos/$1/releases/$resource" |
         "$python" -c '
 import json, re, sys
 try:

@@ -58,7 +58,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vaydns vpn update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vaydns vpn tunnels update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
@@ -169,6 +169,10 @@ xvei - a simple Xray server setup manager
   xvei vaydns [status | profile]
        add with: xvei add-inbound vaydns --tunnel-domain <name> --public-ip <IPv4>
        options: --nameserver <name> --listen <IPv4> --dns-mode <dnstt|vaydns> --ssh-port <port>
+  xvei tunnel list
+  xvei tunnel enable <anytls|trusttunnel|shadowtls|tuic> [--host HOST] [--port N] [--handshake HOST]
+  xvei tunnel disable <type>
+  xvei tunnel add-client|revoke-client|config <type> <name>
   xvei vpn list [<amneziawg|wireguard|wireguard-wss>]
   xvei vpn enable <mode> [--port N] [--host HOST] [--email EMAIL]
   xvei vpn port <mode> N | xvei vpn disable <mode>
@@ -235,6 +239,8 @@ case "$cmd" in
     client)              require_root
                          if [ "${1:-}" = list ] || [ "${1:-}" = link ]; then py client "$@"
                          else _apply_after client "$@"; fi ;;
+    tunnel)              require_root; tunnel_command "$@" ;;
+    _tunnel-install)     require_root; tunnel_install "$1" ;;
     vpn)                 require_root
                          [ "${1:-}" != remove-all ] || die "use xvei remove --all"
                          py vpn "$@" ;;

@@ -14,6 +14,7 @@ import re
 
 import util
 import vpn
+import tunnels
 import xrayconf as xc
 
 STATE_VERSION = 4
@@ -268,5 +269,6 @@ def public_ports(data: dict, cfg: dict, *, include_vpn: bool = True,
             out.append(f"{rec['port']}/{protocol}")
     if include_vpn:
         out.extend(vpn.public_ports())
+        out.extend(tunnels.public_ports())
     seen: set[str] = set()
     return [x for x in out if not (x in seen or seen.add(x))]

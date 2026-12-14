@@ -84,7 +84,7 @@ _plan_all() {
         ui_li "xvei's nginx site, certbot hooks"
     fi
     _xvei_code_note
-    ui_li "AmneziaWG and WireGuard over WSS containers and their client profiles"
+    ui_li "VPN containers, standalone tunnels and their client profiles"
     ui_group "Kept"
     is_adopted 2>/dev/null && ui_li "Xray itself and its config"
     ui_li "certificates in /etc/letsencrypt, firewall rules"
@@ -115,6 +115,7 @@ _remove_all() {
     # read before the teardown: the package list goes with the xvei files
     pk="$(_removable_pkgs | xargs)"
     py vpn remove-all || return 1
+    py tunnel remove-all || return 1
     xdns_apply remove || return 1
     vaydns_apply remove || return 1
     if state_exists && is_adopted; then

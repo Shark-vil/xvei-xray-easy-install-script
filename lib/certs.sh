@@ -154,6 +154,7 @@ chgrp hysteria $HY2_DIR/cert.key 2>/dev/null || chmod 644 $HY2_DIR/cert.key"
 #!/bin/bash
 # Left by xvei on uninstall: after a Let's Encrypt renewal, restart the
 # services that hold the certificate open.
+systemctl try-restart xvei-anytls.service xvei-trusttunnel.service xvei-tuic.service 2>/dev/null || true
 $xray
 $hy2
 systemctl restart xray.service 2>/dev/null || true
@@ -183,6 +184,7 @@ cert_hook_teardown() {
 
 # called by certbot after a successful renewal (see xvei.sh `_renew-hook`)
 cert_renew_hook_run() {
+    py tunnel renew || warn "could not restart a tunnel after certificate renewal"
     if [ "$(state_get cert.mode)" = letsencrypt ]; then
         local src="/etc/letsencrypt/live/$(state_get domain)"
         [ -z "${RENEWED_LINEAGE:-}" ] || [ "$RENEWED_LINEAGE" = "$src" ] || return 0

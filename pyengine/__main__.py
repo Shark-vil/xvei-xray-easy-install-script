@@ -32,6 +32,7 @@ import state as st
 import util
 import vaydns
 import vpn
+import tunnels
 import xrayconf as xc
 import xdns
 
@@ -590,13 +591,22 @@ def cmd_ports(_a) -> int:
     return 0
 
 
+def cmd_tunnel(a) -> int:
+    data = _load() if a.action == "enable" else {}
+    occupied = set(vpn.public_ports()) if a.action == "enable" else set()
+    if a.action == "enable":
+        occupied.update(st.public_ports(data, _cfg(pending=True), include_vpn=False, public_only=False))
+    tunnels.execute(a, data.get("domain", ""), occupied)
+    return 0
+
+
 def cmd_vpn_check_ports(_a) -> int:
-    reserved = vpn.public_ports()
+    reserved = {**vpn.public_ports(), **tunnels.public_ports()}
     if not reserved:
         return 0
     for port in st.public_ports(_load(), _cfg(pending=True), include_vpn=False, public_only=False):
         if port in reserved:
-            util.die(f"{port} is assigned to {reserved[port]}; move it with xvei vpn port or choose another inbound port")
+            util.die(f"{port} is assigned to {reserved[port]}; choose another inbound port")
     return 0
 
 
@@ -881,6 +891,21 @@ def build_parser() -> argparse.ArgumentParser:
     vp_plan.set_defaults(fn=cmd_vpn_install_plan)
     sub.add_parser("vpn-check-ports").set_defaults(fn=cmd_vpn_check_ports)
 
+    tunnel = sub.add_parser("tunnel")
+    actions = tunnel.add_subparsers(dest="action", required=True)
+    for action in ("list", "remove-all", "renew"):
+        actions.add_parser(action).set_defaults(kind=None)
+    for action in ("enable", "disable", "add-client", "revoke-client", "config"):
+        operation = actions.add_parser(action)
+        operation.add_argument("kind", choices=tunnels.KINDS)
+        if action == "enable":
+            operation.add_argument("--host")
+            operation.add_argument("--port", type=int)
+            operation.add_argument("--handshake")
+        if action in ("add-client", "revoke-client", "config"):
+            operation.add_argument("name")
+    tunnel.set_defaults(fn=cmd_tunnel)
+
     sm = sub.add_parser("set-meta")
     for opt in ("domain", "email", "server-ip", "cert-mode", "cert-fullchain", "cert-privkey"):
         sm.add_argument("--" + opt, dest=opt.replace("-", "_"), default=None)
@@ -1003,7 +1028,7 @@ def main(argv: list[str]) -> int:
     except SystemExit as e:
         return int(e.code) if isinstance(e.code, int) else 1
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
-        if not args.cmd.startswith("vpn") and args.cmd not in ("wizard", "vaydns"):
+        if not args.cmd.startswith("vpn") and args.cmd not in ("wizard", "vaydns", "tunnel"):
             raise
         util.err(str(e))
         return 1
