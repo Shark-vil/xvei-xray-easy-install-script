@@ -78,9 +78,55 @@ def cmd_init(_a) -> int:
     return 0
 
 
+def _service_state(tag=None, *, applying=False):
+    """Use installed endpoints without changing the domain shared by other services."""
+    data, cfg = _load(), _cfg(pending=applying)
+    previous = st.state_path() + ".previous"
+    old = st.load(previous) if applying and os.path.exists(previous) else data
+    live = _cfg() if applying else cfg
+    for kind, path, render in (
+        ("naive", Path("/etc/xvei-naive/Caddyfile"), naiveconf.build),
+        ("hysteria2", Path(HY2_CONFIG_DEFAULT), hy2conf.build),
+    ):
+        rec = st.service(data, cfg, kind)
+        if not rec or (tag and tag != rec["tag"]) or not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        if text == render(data, cfg) or (applying and text == render(old, live)):
+            continue
+        error = f"Cannot reconcile {path}. Back up local edits and restore the generated format."
+        if kind == "naive":
+            sites = re.findall(r"^:([0-9]{1,5}), +([\w.-]+):\1 +\{$", text, re.M)
+            auth = re.findall(r"^ +basic_auth +([\w.@+-]+) +([\w.!@%+=:/-]+)$", text, re.M)
+            if len(sites) != 1 or len(auth) != 1:
+                util.die(error)
+            port, domain = sites[0]
+            naiveconf.validate_domain(domain)
+            fields = dict(domain=domain, username=auth[0][0], password=auth[0][1])
+        else:
+            ports = re.findall(r"^listen: +:([0-9]{1,5})$", text, re.M)
+            passwords = re.findall(r"^auth:\n  type: password\n  password: ([\w.@+=/-]+)$", text, re.M)
+            if len(ports) != 1 or len(passwords) != 1:
+                util.die(error)
+            port = ports[0]
+            fields = dict(password=passwords[0])
+        if not 1 <= int(port) <= 65535:
+            util.die(error)
+        fields["port"] = int(port)
+        base = old.get(kind) or {}
+        if applying and (base.get("tag") != rec["tag"] or
+                         any(base.get(k) != rec.get(k) for k in fields)):
+            util.die(error)
+        data = {**data, kind: {**rec, **fields}}
+        if applying and text != render({**old, kind: {**base, **fields}}, live):
+            util.die(error)
+        util.warn(f"Using local {kind} settings from {path}. Check the certificate and firewall.")
+    return data, cfg
+
+
 def cmd_build(a) -> int:
     """Render the external service configs for the config being applied."""
-    data, cfg = _load(), _cfg(pending=True)
+    data, cfg = _service_state(applying=True)
     hy2 = hy2conf.build(data, cfg)
     if hy2 is not None:
         util.atomic_write(a.hy2_out, hy2, mode=0o640)
@@ -229,7 +275,7 @@ def cmd_link(a) -> int:
             util.die("WireGuard uses a .conf file; use: xvei vpn config wireguard <client>")
         found = links.inbound_links({}, {}, a.tag)
     else:
-        found = links.inbound_links(_load(), _cfg(), a.tag)
+        found = links.inbound_links(*_service_state(a.tag), a.tag)
     if found is None:
         util.die(f"no inbound with tag {a.tag!r} (see: xvei links)")
     if not found:
@@ -252,7 +298,7 @@ def cmd_link(a) -> int:
 def cmd_qr_pick(_a) -> int:
     """Menu "Links / QR codes": pick an inbound, then a client; prints
     "<inbound · client>\\t<link>", or exits 2 on Back."""
-    data, cfg = _load(), _cfg()
+    data, cfg = _service_state()
     rows = [(tag, detail) for tag, detail in st.inbound_rows(data, cfg)
             if tag != "wireguard-wss" and links.inbound_links(data, cfg, tag)]
     if not rows:
@@ -269,7 +315,7 @@ def cmd_qr_pick(_a) -> int:
 def cmd_client_config(a) -> int:
     if a.tag in vpn.MODES and vpn.load(a.tag):
         return cmd_vpn(argparse.Namespace(action="config", kind=a.tag, value=a.client))
-    data, cfg = _load(), _cfg()
+    data, cfg = _service_state(a.tag)
     if st.owned_type(data, a.tag) == "masque":
         inbound = xc.find_inbound(cfg, a.tag)
         if not inbound or a.client not in (None, "1"):
@@ -304,7 +350,7 @@ def cmd_show_links(a) -> int:
     if a.tag in vpn.MODES and vpn.load(a.tag):
         links.print_links({}, {}, a.tag)
     else:
-        links.print_links(_load(), _cfg(), a.tag)
+        links.print_links(*_service_state(a.tag), a.tag)
     return 0
 
 
@@ -325,7 +371,7 @@ def cmd_state_get(a) -> int:
 
 
 def cmd_needs(_a) -> int:
-    print(" ".join(st.needs(_load(), _cfg(pending=True))))
+    print(" ".join(st.needs(*_service_state(applying=True))))
     return 0
 
 
@@ -608,7 +654,7 @@ def cmd_pretty(a) -> int:
 
 
 def cmd_ports(_a) -> int:
-    for p in st.public_ports(_load(), _cfg(pending=True)):
+    for p in st.public_ports(*_service_state(applying=True)):
         print(p)
     return 0
 

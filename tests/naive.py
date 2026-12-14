@@ -1,4 +1,6 @@
 """Run with PYTHONPATH=pyengine python3 tests/naive.py."""
+from pathlib import Path
+import runpy
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +12,25 @@ import xrayconf
 
 
 class NaiveTest(unittest.TestCase):
+    def test_edited_service_endpoints(self):
+        resolve = runpy.run_path(str(Path(__file__).resolve().parents[1] / "pyengine/__main__.py"))["_service_state"]
+        data, cfg = state.blank_state(), {}
+        data["domain"] = "old.example.org"
+        editor.add_inbound(data, cfg, "naive", port=8443, mode="native")
+        editor.add_inbound(data, cfg, "hysteria2", port=443, mode="native")
+        caddy = naiveconf.build(data, cfg).replace(":8443", ":6543").replace("old.", "new.")
+        import hy2conf
+        yaml = hy2conf.build(data, cfg).replace("listen: :443", "listen: :9443")
+        with patch("state.load", return_value=data), patch("xrayconf.load", return_value=cfg), \
+                patch.object(Path, "exists", return_value=True), \
+                patch.object(Path, "read_text", side_effect=[caddy, yaml, caddy, yaml, caddy + "# custom"]):
+            current, _ = resolve()
+            self.assertIn("@new.example.org:6543", links.inbound_links(current, cfg, "naive")[0][1])
+            self.assertIn("@old.example.org:9443", links.inbound_links(current, cfg, "hy2")[0][1])
+            self.assertEqual(naiveconf.build(*resolve(applying=True)), caddy)
+            with self.assertRaises(SystemExit):
+                resolve(applying=True)
+
     def test_coexistence_and_removal(self):
         data, cfg = state.blank_state(), xrayconf.skeleton()
         data["domain"] = "proxy.example.org"

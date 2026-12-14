@@ -236,6 +236,8 @@ proxy to `127.0.0.1:1080`.
 
 ## NaïveProxy { #naiveproxy }
 
+`xvei links` reads the NaïveProxy domain, port and credentials and the Hysteria 2 port and password from installed files in the generated format. These overrides leave the shared domain unchanged. Check the certificate and firewall after editing. If `xvei apply` cannot reconcile other edits, back up the file and restore the generated format.
+
 Use a **Linux amd64** VPS, a domain and a trusted certificate. Allow
 `80/tcp` and the public NaïveProxy port. If Xray uses `443/tcp`, pick a
 free port such as `8443/tcp`.

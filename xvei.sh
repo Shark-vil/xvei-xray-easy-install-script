@@ -181,7 +181,7 @@ Setup and management
   xvei site [list | auth | blank | 404 | <preset> | proxy <url|preset>]
        presets: nebula critters game2048 snake notes
 
-  xvei links [tag]         print client share links
+  xvei links [tag]         print client share links using installed service endpoints
   xvei client list|add|remove <tag> [name]  manage VLESS / VMess / Trojan users
   xvei client link <tag> <name>  print one user's share link
   xvei qr <tag> [client]   print a QR code for one inbound (client: name or number)

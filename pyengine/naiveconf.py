@@ -16,14 +16,17 @@ def validate_domain(domain: str | None) -> None:
 
 
 def proxy_url(data: dict, rec: dict, scheme: str) -> str:
-    return f"{scheme}://xvei:{quote(rec['password'], safe='')}@{data['domain']}:{rec['port']}"
+    user = quote(rec.get("username", "xvei"), safe="")
+    host = rec.get("domain") or data["domain"]
+    return f"{scheme}://{user}:{quote(rec['password'], safe='')}@{host}:{rec['port']}"
 
 
 def build(data: dict, cfg: dict) -> str | None:
     rec = st.service(data, cfg, "naive")
     if not rec:
         return None
-    validate_domain(data.get("domain"))
+    host = rec.get("domain") or data.get("domain")
+    validate_domain(host)
     if rec.get("mode") == "native":
         route = "acl {\n            deny " + " ".join(st.PRIVATE_DESTINATIONS) + "\n            allow all\n        }"
     else:
@@ -42,10 +45,10 @@ def build(data: dict, cfg: dict) -> str | None:
     }}
 }}
 
-:{rec['port']}, {data['domain']}:{rec['port']} {{
+:{rec['port']}, {host}:{rec['port']} {{
     tls /etc/xray/certs/fullchain.pem /etc/xray/certs/privkey.pem
     forward_proxy {{
-        basic_auth xvei {rec['password']}
+        basic_auth {rec.get('username', 'xvei')} {rec['password']}
         hide_ip
         hide_via
         probe_resistance
