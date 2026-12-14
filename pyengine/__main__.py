@@ -116,14 +116,28 @@ def cmd_xdns(a) -> int:
 
 
 def cmd_vaydns(a) -> int:
-    rec = st.service(_load(), {}, vaydns.KIND)
+    data = _load()
+    rec = st.service(data, {}, vaydns.KIND)
     if rec is None:
         util.die("no VayDNS / DNSTT tunnel configured")
+    if a.action == "route":
+        if a.backend is None:
+            raise ValueError("choose ssh or socks")
+        vaydns.set_backend(rec, a.backend, a.port)
+        st.save(data)
+        return 5
     if a.action == "unit":
         print(vaydns.unit(rec), end="")
     elif a.action == "profile":
-        print(f"Mode: {rec['dns_mode']}\nDomain: {rec['domain']}\nPublic key: {vaydns.public_key()}")
-        print("Backend: SSH (use your server SSH username and credentials)")
+        from urllib.parse import urlencode
+        key = vaydns.public_key()
+        backend = rec.get("backend", "ssh")
+        params = urlencode({"pubkey": key, "record-type": "TXT"})
+        print(f"dnst://{rec['domain']}/{rec['dns_mode']}/{backend}?{params}")
+        print(f"Mode: {rec['dns_mode']}\nDomain: {rec['domain']}\nPublic key: {key}")
+        print(f"Backend: {backend.upper()} at 127.0.0.1:{rec.get('backend_port', rec.get('ssh_port', 22))}")
+        if backend == "ssh":
+            print("Use your server SSH username and credentials.")
         print(f"DNS: {rec['nameserver']} A {rec['public_ip']} (DNS only); "
               f"{rec['domain']} NS {rec['nameserver']}")
     else:
@@ -902,8 +916,11 @@ def build_parser() -> argparse.ArgumentParser:
             operation.add_argument("--host")
             operation.add_argument("--port", type=int)
             operation.add_argument("--handshake")
+            operation.add_argument("--socks-port", type=int)
         if action in ("add-client", "revoke-client", "config"):
             operation.add_argument("name")
+        if action == "config":
+            operation.add_argument("--parameters", action="store_true")
     tunnel.set_defaults(fn=cmd_tunnel)
 
     sm = sub.add_parser("set-meta")
@@ -935,7 +952,9 @@ def build_parser() -> argparse.ArgumentParser:
     xd.add_argument("action", choices=("keys", "config", "dns", "listener"))
     xd.set_defaults(fn=cmd_xdns)
     vd = sub.add_parser("vaydns")
-    vd.add_argument("action", choices=("unit", "profile", "dns", "listener"))
+    vd.add_argument("action", choices=("unit", "profile", "dns", "listener", "route"))
+    vd.add_argument("backend", nargs="?", choices=("ssh", "socks"))
+    vd.add_argument("port", nargs="?", type=int)
     vd.set_defaults(fn=cmd_vaydns)
 
     ri = sub.add_parser("remove-inbound")

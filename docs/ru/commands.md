@@ -193,6 +193,12 @@ umask 077
 xvei client-config vless_reality > client.json
 ```
 
+### DNSTT / VayDNS
+
+`sudo xvei vaydns profile` показывает параметры и ссылку `dnst://` для Throne. После импорта укажите DNS-резолвер и учётные данные службы за туннелем.
+
+`sudo xvei vaydns route socks 10808` направляет соединения во входящий SOCKS5 Xray на `127.0.0.1:10808`. Настройте SOCKS5 с обязательным логином и паролем и введите их в клиенте. Для возврата к SSH используйте `sudo xvei vaydns route ssh 22`.
+
 ### `tunnel` { #tunnel }
 
 Запускает AnyTLS, TrustTunnel (HTTP/2), ShadowTLS v3 или TUIC отдельной службой. Требуется Linux amd64 или arm64 с systemd 247 или новее. Используйте DNS-имя с A-записью на сервер. По умолчанию XVEI берёт домен из своих настроек.
@@ -220,6 +226,8 @@ sudo xvei tunnel config anytls phone > client.json
 sudo xvei tunnel revoke-client anytls phone
 sudo xvei tunnel disable anytls
 ```
+
+Для маршрута через локальный SOCKS5 без аутентификации добавьте к команде `enable` параметр `--socks-port 10808`. Значение `0` возвращает прямой маршрут. `sudo xvei tunnel config trusttunnel default --parameters` выводит TOML.
 
 Остановка сохраняет профили. Повторный запуск через `enable` использует сохранённые настройки.
 

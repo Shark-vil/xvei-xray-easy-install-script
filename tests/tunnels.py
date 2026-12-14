@@ -25,10 +25,16 @@ with tempfile.TemporaryDirectory() as tmp:
         if kind == "trusttunnel":
             vpn, hosts = map(Path, tunnels.render_trust(current, profile, current, current))
             assert "[listen_protocols.http2]" in vpn.read_text(encoding="utf-8")
+            with tempfile.TemporaryDirectory() as routed:
+                routed_dir = Path(routed)
+                routed_vpn, _ = tunnels.render_trust(routed_dir, {**profile, "socks_port": 10808}, routed_dir, routed_dir)
+                assert '[forward_protocol.socks5]\naddress = "127.0.0.1:10808"' in Path(routed_vpn).read_text(encoding="utf-8")
             assert 'hostname = "vpn.example.com"' in hosts.read_text(encoding="utf-8")
             assert f'password = "{client["password"]}"' in (current / "clients.toml").read_text(encoding="utf-8")
             continue
 
+        assert tunnels.server_config(kind, {**profile, "socks_port": 10808}, current)["outbounds"][0] == {
+            "type": "socks", "tag": "socks", "server": "127.0.0.1", "server_port": 10808}
         server = tunnels.server_config(kind, profile, current)["inbounds"]
         outbounds = tunnels.client_config(kind, profile, name)["outbounds"]
         outbound = outbounds[-1]

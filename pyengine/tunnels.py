@@ -101,7 +101,9 @@ def server_config(kind: str, profile: dict, credentials: Path) -> dict:
             listener["tls"]["alpn"] = ["h3"]
             for user in users:
                 user["uuid"] = profile["clients"][user["name"]]["uuid"]
-    return {"inbounds": inbounds, "outbounds": [{"type": "direct", "tag": "direct"}],
+    port = profile.get("socks_port", 0)
+    outbound = {"type": "socks", "tag": "socks", "server": "127.0.0.1", "server_port": port} if port else {"type": "direct", "tag": "direct"}
+    return {"inbounds": inbounds, "outbounds": [outbound],
             "dns": LOCAL_DNS, "route": {"default_domain_resolver": "system"}}
 
 
@@ -131,11 +133,32 @@ def render_trust(directory: Path, profile: dict, credentials: Path, cert: Path) 
     util.atomic_write(str(path),
                       f'listen_address = "0.0.0.0:{profile["port"]}"\n'
                       f'credentials_file = "{credentials}/clients.toml"\n\n[listen_protocols.http2]\n', 0o600)
+    if profile.get("socks_port"):
+        route = f'\n[forward_protocol.socks5]\naddress = "127.0.0.1:{profile["socks_port"]}"\n'
+        path.write_text(path.read_text(encoding="utf-8") + route, encoding="utf-8")
     hosts = directory / "hosts.toml"
     util.atomic_write(str(hosts),
                       f'[[main_hosts]]\nhostname = "{profile["host"]}"\n'
                       f'cert_chain_path = "{cert}/fullchain.pem"\nprivate_key_path = "{cert}/privkey.pem"\n', 0o600)
     return [str(path), str(hosts)]
+
+
+def check_socks(port: int, *, authenticated: bool = False) -> None:
+    if not 1 <= port <= 65535:
+        raise ValueError("use a SOCKS5 port from 1 to 65535")
+    def method(offered: bytes) -> bytes:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as proxy:
+                proxy.sendall(b"\x05\x01" + offered)
+                with proxy.makefile("rb") as reply:
+                    return reply.read(2)
+        except OSError as exc:
+            raise ValueError(f"cannot negotiate SOCKS5 at 127.0.0.1:{port}; check that the inbound is running: {exc}") from exc
+    if authenticated:
+        if method(b"\x02") != b"\x05\x02" or method(b"\x00") != b"\x05\xff":
+            raise ValueError(f"127.0.0.1:{port} must require SOCKS5 username and password")
+    elif method(b"\x00") != b"\x05\x00":
+        raise ValueError(f"127.0.0.1:{port} must accept SOCKS5 without authentication")
 
 
 def check_port(kind: str, port: int, occupied: set[str], *, running: bool = False) -> None:
@@ -287,14 +310,14 @@ def apply(kind: str, profile: dict, *, start: bool) -> None:
         shutil.rmtree(previous)
 
 
-def export(kind: str, profile: dict, name: str) -> str:
+def export(kind: str, profile: dict, name: str, *, parameters: bool = False) -> str:
     if kind != "trusttunnel":
         return json.dumps(client_config(kind, profile, name), indent=2)
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp)
         args = render_trust(path, profile, path, certificate(profile["host"]))
         return util.run([str(binary(kind)), *args, "-c", name, "-a",
-                         f"{profile['host']}:{profile['port']}", "--format", "deeplink"]).stdout.strip()
+                         f"{profile['host']}:{profile['port']}", "--format", "toml" if parameters else "deeplink"]).stdout.strip()
 
 
 def renew(lineage: str) -> None:
@@ -313,6 +336,7 @@ def execute(args, default_host: str, occupied: set[str]) -> None:
             profile = load(item)
             summary.append({"kind": item, "port": profile["port"] if profile else port,
                             "protocol": protocol, "host": profile["host"] if profile else "",
+                            "socksPort": profile.get("socks_port", 0) if profile else 0,
                             "handshake": profile.get("handshake", "") if profile else "",
                             "active": bool(profile and active(item)),
                             "clients": sorted(profile["clients"]) if profile else []})
@@ -324,7 +348,7 @@ def execute(args, default_host: str, occupied: set[str]) -> None:
         profile = load(kind)
         if not profile or args.name not in profile["clients"]:
             raise ValueError("unknown client; see xvei tunnel list")
-        print(export(kind, profile, args.name))
+        print(export(kind, profile, args.name, parameters=args.parameters))
         return
     if action in ("remove-all", "renew") and not ROOT.exists():
         return
@@ -363,6 +387,10 @@ def execute(args, default_host: str, occupied: set[str]) -> None:
             port = args.port if args.port is not None else (profile or {}).get("port", KINDS[kind][0])
             updated = {"host": host, "port": port, "clients": profile["clients"] if profile else
                        {"default": new_client(kind)}}
+            socks_port = args.socks_port if args.socks_port is not None else (profile or {}).get("socks_port", 0)
+            if socks_port:
+                check_socks(socks_port)
+                updated["socks_port"] = socks_port
             if kind == "shadowtls":
                 updated["handshake"] = dns_name(args.handshake or (profile or {}).get("handshake") or host)
                 updated["shadowsocks"] = profile["shadowsocks"] if profile else util.rand_password()

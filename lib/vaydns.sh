@@ -54,14 +54,22 @@ vaydns_apply() (
     fi
     command -v dig >/dev/null || die "dig is required to verify the DNS listener"
     tmp="$(mktemp -d)" || return 1
-    trap 'rm -f -- "$tmp/$VAYDNS_SERVICE" "$tmp/binary" "$tmp/server.key" "$tmp/server.pub"; rmdir "$tmp"' EXIT
+    trap 'rm -f -- "$tmp/$VAYDNS_SERVICE" "$tmp/binary" "$tmp/server.key" "$tmp/server.pub" "$tmp/previous"; rmdir "$tmp"' EXIT
     py vaydns unit > "$tmp/$VAYDNS_SERVICE" || return 1
 
     if vaydns_owned; then
-        cmp -s "$tmp/$VAYDNS_SERVICE" "$VAYDNS_UNIT" ||
-            die "VayDNS settings differ from the installed service; remove the tunnel before changing it"
+        if ! cmp -s "$tmp/$VAYDNS_SERVICE" "$VAYDNS_UNIT"; then
+            [ "${1:-}" = route ] || die "VayDNS settings differ from the installed service"
+            cp -- "$VAYDNS_UNIT" "$tmp/previous" || return 1
+            if ! { install -m 644 "$tmp/$VAYDNS_SERVICE" "$VAYDNS_UNIT" && systemctl daemon-reload &&
+                   systemctl restart "$VAYDNS_SERVICE" && vaydns_ready; }; then
+                install -m 644 "$tmp/previous" "$VAYDNS_UNIT" && systemctl daemon-reload &&
+                    systemctl restart "$VAYDNS_SERVICE"
+                return 1
+            fi
+        fi
         systemctl start "$VAYDNS_SERVICE" && vaydns_ready || return 1
-        fw_check || return 1
+        [ "${1:-}" = route ] || fw_check || return 1
     else
         case "$(uname -m)" in
             x86_64) arch=amd64; checksum=2db606ab570743950ed5c67af2181199b7c619e5eb793bf6265e9a34729890d3 ;;
@@ -96,7 +104,7 @@ vaydns_apply_change() (
     if [ -f "$XVEI_STATE.bak" ]; then
         cp -- "$XVEI_STATE.bak" "$snapshot" || return 1
     fi
-    if ! vaydns_apply; then
+    if ! vaydns_apply "${1:-}"; then
         if [ "$(sha256sum "$XVEI_STATE")" = "$revision" ]; then
             if [ -s "$snapshot" ]; then
                 mv -fT -- "$snapshot" "$XVEI_STATE" || err "could not restore the previous XVEI state"

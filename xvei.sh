@@ -103,7 +103,10 @@ wizard_install() (
 
 self_update() {
     require_root
-    [ -d "$INSTALL_DIR" ] || die "not a bootstrapped install ($INSTALL_DIR missing)"
+    if [ "$XVEI_ROOT" != "$INSTALL_DIR" ] || [ -e "$XVEI_ROOT/.git" ]; then
+        printf 'Update this checkout as its owner: git -C %q pull --ff-only\n' "$XVEI_ROOT"
+        return 0
+    fi
     xvei_fetch_tree || die "download failed"
     ok "updated $INSTALL_DIR"
 }
@@ -167,12 +170,14 @@ xvei - a simple Xray server setup manager
        add with: xvei add-inbound vless-xdns --tunnel-domain <name> --public-ip <IPv4>
        options: --nameserver <name> --listen <IPv4> --resolver <IPv4> (repeatable)
   xvei vaydns [status | profile]
+  xvei vaydns route <ssh|socks> [PORT]
        add with: xvei add-inbound vaydns --tunnel-domain <name> --public-ip <IPv4>
        options: --nameserver <name> --listen <IPv4> --dns-mode <dnstt|vaydns> --ssh-port <port>
   xvei tunnel list
-  xvei tunnel enable <anytls|trusttunnel|shadowtls|tuic> [--host HOST] [--port N] [--handshake HOST]
+  xvei tunnel enable <anytls|trusttunnel|shadowtls|tuic> [--host HOST] [--port N] [--handshake HOST] [--socks-port N]
   xvei tunnel disable <type>
   xvei tunnel add-client|revoke-client|config <type> <name>
+  xvei tunnel config trusttunnel <name> --parameters
   xvei vpn list [<amneziawg|wireguard|wireguard-wss>]
   xvei vpn enable <mode> [--port N] [--host HOST] [--email EMAIL]
   xvei vpn port <mode> N | xvei vpn disable <mode>
@@ -253,6 +258,7 @@ case "$cmd" in
     vaydns)              require_root
                          case "${1:-status}" in
                              profile) py vaydns profile ;;
+                             route) require_root; shift; py vaydns route "$@"; case $? in 5) vaydns_apply_change route ;; *) exit 1 ;; esac ;;
                              status)  vaydns_status ;;
                              *)       die "usage: xvei vaydns [status|profile]" ;;
                          esac ;;

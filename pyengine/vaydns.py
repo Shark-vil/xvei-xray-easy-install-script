@@ -53,10 +53,27 @@ def configure(rec: dict, data: dict, opts: dict) -> None:
     rec.update(dns_mode=mode, ssh_port=ssh_port, mode="native")
 
 
+def set_backend(rec: dict, mode: str, port: int | None) -> None:
+    port = port if port is not None else (10808 if mode == "socks" else 22)
+    if not 1 <= port <= 65535:
+        raise ValueError("use a backend port from 1 to 65535")
+    if mode == "socks":
+        from tunnels import check_socks
+        check_socks(port, authenticated=True)
+    else:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as backend, backend.makefile("rb") as banner:
+                if not banner.readline(256).startswith(b"SSH-"):
+                    raise ValueError("invalid SSH banner")
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"no SSH server responded at 127.0.0.1:{port}; check its listener: {exc}") from exc
+    rec.update(backend=mode, backend_port=port)
+
+
 def unit(rec: dict) -> str:
     listen = str(ipaddress.IPv4Address(rec["listen"]))
     domain = xdns._domain(rec["domain"])
-    ssh_port = int(rec["ssh_port"])
+    ssh_port = int(rec.get("backend_port", rec.get("ssh_port", 22)))
     if not 1 <= ssh_port <= 65535 or rec["dns_mode"] not in ("dnstt", "vaydns"):
         raise ValueError("invalid VayDNS state")
     compat = " -dnstt-compat" if rec["dns_mode"] == "dnstt" else ""

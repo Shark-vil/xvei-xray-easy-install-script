@@ -76,15 +76,42 @@ menu_status() {
     fi
 }
 
-menu_services() {
-    ui_header "Services / VPN"
-    ui_opt 1 "Proxy / DNS services" "Hysteria2 / NaiveProxy / Turnable / XDNS / DNSTT"
-    ui_opt 2 "VPN" "AmneziaWG / WireGuard / WireGuard over WSS"
+menu_tunnels() {
+    ui_header "Tunnels"
+    ui_opt 1 "Xray connections" "VLESS / VMess / Trojan / Shadowsocks"
+    ui_opt 2 "Proxy and DNS connections" "Hysteria2 / NaiveProxy / Turnable / XDNS / DNSTT"
+    ui_opt 3 "WireGuard connections" "AmneziaWG / WireGuard / WireGuard over WSS"
+    ui_opt 4 "Standalone connections" "AnyTLS / TrustTunnel / ShadowTLS v3 / TUIC"
     ui_back
     case "$(read_value Choose 0)" in
-        1) py menu services; _menu_apply_if_changed $? ;;
-        2) menu_vpn ;;
+        1) py menu inbounds; _menu_apply_if_changed $? ;;
+        2) py menu services; _menu_apply_if_changed $? ;;
+        3) menu_vpn ;;
+        4) menu_standalone_tunnels ;;
     esac
+}
+
+menu_standalone_tunnels() {
+    local kind client
+    read -r kind <<< "$(read_value 'Protocol (anytls / trusttunnel / shadowtls / tuic)')"
+    case "$kind" in anytls|trusttunnel|shadowtls|tuic) ;; *) return ;; esac
+    ui_opt 1 "Enable" "use the saved settings or the XVEI domain"
+    ui_opt 2 "Stop"
+    ui_opt 3 "Client profile"
+    ui_opt 4 "Add client"
+    ui_opt 5 "Revoke client"
+    ui_back
+    local action
+    case "$(read_value Choose 0)" in
+        1) tunnel_command enable "$kind"; return ;;
+        2) tunnel_command disable "$kind"; return ;;
+        3) action=config ;;
+        4) action=add-client ;;
+        5) action=revoke-client ;;
+        *) return ;;
+    esac
+    client="$(read_value 'Client name' default)"
+    tunnel_command "$action" "$kind" "$client"
 }
 
 main_menu() {
@@ -104,12 +131,11 @@ main_menu() {
         local domain; domain="$(state_get domain)"
         ui_header "XVEI${domain:+ $_s_sep $domain}"
         ui_group "Configure"
-        ui_opt 1 "Inbounds" "add / remove / list"
+        ui_opt 1 "Tunnels" "add / manage connections and clients"
         ui_opt 2 "Outbounds" "WARP / TOR / share links"
         ui_opt 3 "Routing rules" "block / direct / tunnels"
         ui_opt 4 "Routing template" "country / popular, exit mode"
         ui_opt 5 "Website" "auth / static preset / mirror"
-        ui_opt 6 "Services / VPN" "Hysteria2 / NaiveProxy / Turnable / XDNS / VPN"
         ui_group "View"
         ui_opt 7 "Links / QR codes"
         ui_opt 8 "Status" "summary and services"
@@ -124,12 +150,11 @@ main_menu() {
         ui_back Exit
         local c; c="$(read_value "Choose" 0)"
         case "$c" in
-            1) py menu inbounds;  _menu_apply_if_changed $? ;;
+            1) menu_tunnels ;;
             2) py menu outbounds; _menu_apply_if_changed $? ;;
             3) py menu rules;     _menu_apply_if_changed $? ;;
             4) py menu template;  _menu_apply_if_changed $? ;;
             5) py menu site;      _menu_apply_if_changed $? ;;
-            6) menu_services ;;
             7) menu_links ;;
             8) menu_status ;;
             9) show_config ;;
