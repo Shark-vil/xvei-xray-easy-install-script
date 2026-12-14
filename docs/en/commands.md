@@ -197,7 +197,7 @@ xvei client-config vless_reality > client.json
 
 `sudo xvei vaydns profile` shows connection parameters and a `dnst://` link for Throne. After import, set the DNS resolver and credentials for the service behind the tunnel.
 
-`sudo xvei vaydns route socks 10808` forwards connections to a SOCKS5 inbound in Xray on `127.0.0.1:10808`. Require a SOCKS5 username and password and enter them in the client. To return to SSH, run `sudo xvei vaydns route ssh 22`.
+To send DNSTT connections into Xray, add a local SOCKS5 inbound in Xray with a username and password. Then choose **Tunnels → Proxy and DNS connections → Change DNSTT / VayDNS backend → Xray SOCKS5** and enter its local port (default `10808`). Enter the same credentials in the DNSTT client. CLI equivalent: `sudo xvei vaydns route socks 10808`. To return to SSH, select the SSH backend or run `sudo xvei vaydns route ssh 22`.
 
 ### `tunnel` { #tunnel }
 

@@ -743,7 +743,9 @@ def menu_inbounds(data: dict, cfg: dict, external: bool = False) -> bool:
         print()
         act = util.choose("Action", [
             ("add", "Add service" if external else "Add inbound"),
-        ] + ([("mode", "Change service routing mode")] if external else []) + [
+        ] + ([("mode", "Change service routing mode")] if external else []) + (
+            [("dns-route", "Change DNSTT / VayDNS backend")]
+             if external and st.service(data, cfg, vaydns.KIND) else []) + [
             ("del", "Remove service" if external else "Remove inbound"),
             ("back", "Back"),
         ], "back")
@@ -762,6 +764,18 @@ def menu_inbounds(data: dict, cfg: dict, external: bool = False) -> bool:
             tag = util.choose("Change mode for", opts + [("back", "Back")], "back")
             if tag != "back" and set_inbound_mode(data, cfg, tag, choose_service_mode()):
                 return True
+        elif act == "dns-route":
+            rec = st.service(data, cfg, vaydns.KIND)
+            backend = util.choose("DNSTT / VayDNS backend", [
+                ("ssh", "SSH"), ("socks", "Xray SOCKS5"), ("back", "Back"),
+            ], rec.get("backend", "ssh"))
+            if backend == "back":
+                continue
+            default_port = 10808 if backend == "socks" else 22
+            port = util.port("Local backend port", default_port,
+                             rec.get("backend_port") if rec.get("backend") == backend else None)
+            vaydns.set_backend(rec, backend, port)
+            return True
         elif act == "del":
             opts = [(tag, tag) for tag, _ in _menu_rows(data, cfg, external) if tag != "(no tag)"]
             if not opts:
