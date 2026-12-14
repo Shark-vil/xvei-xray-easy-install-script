@@ -30,7 +30,9 @@ Substitute your actual domains, addresses and credentials in the examples.
 | `xvei install` | Runs the setup wizard. On the first run with a compatible Xray setup, adopts it so you can add connections from the menu or CLI. |
 | `xvei apply` | Applies saved settings, checks the configuration and starts or restarts services as needed. Use it after fixing DNS or ports if the first start failed. |
 | `xvei repair` | Repairs Xray's access to its config and Let's Encrypt certificate, validates the config and restarts Xray. |
-| `xvei help`, `xvei -h`, `xvei --help` | Displays short help. |
+| `xvei help`, `xvei -h`, `xvei --help` | Lists commands. Use `xvei add-inbound --help` for connection options. |
+
+If a previous change is pending, inspect it with `xvei show-config /usr/local/etc/xray/.xvei-config.new.json` before running `xvei apply`. The output can contain credentials.
 
 ### `set-meta` { #set-meta }
 
@@ -43,7 +45,7 @@ Omitted flags leave their fields unchanged.
 |---|---|
 | `--domain D` | Domain for TLS connections and certificate issuance. Use `--domain ''` to clear it if the setup can run without a domain. |
 | `--email E` | Let's Encrypt contact email. |
-| `--server-ip IP` | IP address for client links. XVEI detects it again on apply. |
+| `--server-ip IP` | IP address for client links. XVEI detects it only when empty. |
 | `--cert-mode MODE` | Recorded certificate mode. XVEI uses `none`, `letsencrypt` and `selfsigned`. |
 | `--cert-fullchain FILE` | Path to the PEM certificate chain. |
 | `--cert-privkey FILE` | Path to the PEM private key. |
@@ -67,8 +69,7 @@ The **tag** is the connection name used to view it, switch its mode or remove it
 Use `xvei init` to prepare dependencies without the interactive wizard (or adopt
 an existing Xray configuration). Pass `--domain` and `--email` with `add-inbound`
 for TLS setup in one operation. Missing VLESS TLS fallback dependencies are created
-automatically. External services are under **Services / VPN**, while **Inbounds**
-lists the main Xray connections. Existing CLI commands remain supported.
+automatically. In **Connections & clients**, select **Xray** or **Proxy and DNS**.
 
 | Type | Default tag | Standard port |
 |---|---|---|
@@ -197,7 +198,7 @@ xvei client-config vless_reality > client.json
 
 `sudo xvei vaydns profile` shows connection parameters and a `dnst://` link for Throne. After import, set the DNS resolver and credentials for the service behind the tunnel.
 
-To send DNSTT connections into Xray, add a local SOCKS5 inbound in Xray with a username and password. Then choose **Tunnels → Proxy and DNS connections → Change DNSTT / VayDNS backend → Xray SOCKS5** and enter its local port (default `10808`). Enter the same credentials in the DNSTT client. CLI equivalent: `sudo xvei vaydns route socks 10808`. To return to SSH, select the SSH backend or run `sudo xvei vaydns route ssh 22`.
+To send DNSTT connections into Xray, add a local SOCKS5 inbound in Xray with a username and password. Then choose **Connections & clients → Proxy and DNS → Change DNSTT / VayDNS backend → Xray SOCKS5** and enter its local port (default `10808`). Enter the same credentials in the DNSTT client. CLI equivalent: `sudo xvei vaydns route socks 10808`. To return to SSH, select the SSH backend or run `sudo xvei vaydns route ssh 22`.
 
 ### `tunnel` { #tunnel }
 
@@ -333,7 +334,7 @@ xvei site proxy example
 
 ### `status` and `show-config` { #status }
 
-`xvei status` shows connections, services and the active template.
+`xvei status` shows connections, services and the active template. If systemd or an installed Docker daemon is unreachable, the report is partial and the command exits with an error.
 `xvei show-config [file]` displays JSON/JSON5 with comments. The file
 defaults to `/usr/local/etc/xray/config.json`. Output may contain credentials.
 
@@ -430,8 +431,7 @@ xvei backup restore 1
 its data. `xvei update-proxy tor` updates the installed Tor package from the
 distribution's repositories.
 
-`xvei check-updates` lists available updates. If there is one update, XVEI
-asks whether to install it. For multiple updates, enter `all`, `none`, or
+`xvei check-updates` lists available updates. Enter skips installation. For multiple updates, enter `all`, `none`, or
 component names from the list separated by spaces or commas. Without a terminal,
 the command lists the updates. `xvei self-update` updates XVEI itself when
 installed through the bootstrap script. For a Git clone, use `git pull`.
@@ -457,7 +457,7 @@ xvei update-geo
 | Argument | What it does |
 |---|---|
 | No flags | Removes XVEI and its backups. Configured services keep running. |
-| `--all` | Also removes services and configuration managed by XVEI. If XVEI adopted an existing Xray installation, Xray itself stays. |
+| `--all` | Requires a readable XVEI state file. Also removes services and configuration managed by XVEI. If XVEI adopted an existing Xray installation, Xray itself stays. |
 | `--packages` | With `--all`, also removes eligible packages installed by XVEI. |
 | `--yes`, `-y` | Skips confirmation. This flag is required without a terminal. |
 

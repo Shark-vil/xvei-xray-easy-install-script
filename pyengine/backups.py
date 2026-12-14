@@ -38,7 +38,7 @@ def _read(path: str) -> str:
     try:
         with open(path, encoding="utf-8") as fh:
             return fh.read()
-    except OSError:
+    except FileNotFoundError:
         return ""
 
 
@@ -54,6 +54,8 @@ def entries() -> list[dict]:
             with open(path, encoding="utf-8") as fh:
                 b = json.load(fh)
         except (OSError, ValueError):
+            continue
+        if not isinstance(b, dict):
             continue
         out.append({"id": name[:-5], "created": b.get("created", ""),
                     "reason": b.get("reason", ""), "path": path})
@@ -123,15 +125,17 @@ def restore(bid: str) -> None:
     """Stage the backup's config.json and put its state back; the current
     ones are backed up first, so a restore can be undone the same way."""
     b = load(bid)
+    if not all(isinstance(b.get(key), str) for key in ("config", "state")):
+        util.die(f"Incomplete backup {bid}. Select another backup.")
+    cfg = b["config"] or "{}"
+    if not isinstance(json5lite.loads(cfg), dict):
+        util.die(f"Invalid config in backup {bid}. Select another backup.")
+    data = st.parse(b["state"], bid) if b["state"] else st.load()
     create(f"before restoring {bid}", force=True)
-    if b.get("config") or os.path.exists(xc.config_path()):
-        with open(xc.pending_path(), "w", encoding="utf-8") as fh:
-            fh.write(b.get("config") or "{}")
-        os.chmod(xc.pending_path(), 0o600)
-    elif os.path.exists(xc.pending_path()):
-        os.remove(xc.pending_path())
-    if b.get("state"):
-        util.atomic_write(st.state_path(), b["state"], mode=0o600)
+    if b["config"] or os.path.exists(xc.config_path()):
+        st.stage(data, cfg)
+    else:
+        st.save(data)
     util.ok(f"backup {bid} staged")
 
 

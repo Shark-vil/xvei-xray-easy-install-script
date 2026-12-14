@@ -12,7 +12,7 @@ def validate_domain(domain: str | None) -> None:
     label = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
     if (not domain or len(domain) > 253 or not re.fullmatch(rf"(?:{label}\.)+{label}", domain)
             or domain.rsplit(".", 1)[-1].isdigit()):
-        util.die("NaiveProxy requires a public DNS name (use punycode for international names)")
+        util.die("Enter a public DNS name such as vpn.example.org (use punycode for international names)")
 
 
 def proxy_url(data: dict, rec: dict, scheme: str) -> str:

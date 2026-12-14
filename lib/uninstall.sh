@@ -11,7 +11,7 @@
 
 # never removed, even if xvei installed them: the system needs them, or
 # removing them would drop the firewall
-_KEEP_PKGS=" curl tar openssl python3 python39 python3.11 python311 ufw firewalld epel-release policycoreutils-python-utils "
+_KEEP_PKGS=" iproute iproute2 curl tar openssl python3 python39 python3.11 python311 ufw firewalld epel-release policycoreutils-python-utils "
 _DOCKER_PKGS="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras"
 
 # packages xvei installed that are still installed and may go
@@ -99,14 +99,14 @@ _plan_all() {
 
 # the xvei files both modes remove; the code goes last
 _remove_xvei_files() {
-    rm -f "$XVEI_STATE" "$XVEI_STATE.bak"
-    rm -rf "$XVEI_MARKERS" "$XVEI_PKG_LIST" "$LEGACY_CLIENT_DIR" "$XRAY_DIR/xvei-backups"
+    rm -f "$XVEI_STATE" "$XVEI_STATE.bak" "$XVEI_STATE.previous" "$XVEI_STATE.previous.bak" "$XRAY_PENDING" "$XRAY_PENDING.bak" || return 1
+    rm -rf "$XVEI_MARKERS" "$XVEI_PKG_LIST" "$LEGACY_CLIENT_DIR" "$XRAY_DIR/xvei-backups" || return 1
     rmdir /var/lib/xvei 2>/dev/null || true
     if [ "$(readlink -f /usr/local/bin/xvei 2>/dev/null)" = "$(readlink -f "$XVEI_ROOT/xvei.sh")" ]; then
-        rm -f /usr/local/bin/xvei
+        rm -f /usr/local/bin/xvei || return 1
     fi
     # bash already holds this script open, so deleting the tree is safe
-    [ "$XVEI_ROOT" = "$INSTALL_DIR" ] && rm -rf "$INSTALL_DIR"
+    if [ "$XVEI_ROOT" = "$INSTALL_DIR" ]; then rm -rf "$INSTALL_DIR" || return 1; fi
     return 0
 }
 
@@ -118,7 +118,7 @@ _remove_all() {
     py tunnel remove-all || return 1
     xdns_apply remove || return 1
     vaydns_apply remove || return 1
-    if state_exists && is_adopted; then
+    if [ "$3" = True ]; then
         remove_adopted || return 1
     else
         log "stopping services"
@@ -126,15 +126,14 @@ _remove_all() {
         hy2_remove_pkg
         turnable_down || return 1
         naive_down || return 1
-        warp_down
-        tor_down
+        warp_down || return 1
+        tor_down || return 1
         geo_teardown
         xray_remove_pkg
-        nginx_teardown
+        nginx_teardown || return 1
         cert_hook_teardown
-        rm -rf "$XRAY_DIR" "$HY2_DIR"
+        rm -rf "$XRAY_DIR" || return 1
     fi
-    rm -rf "$WARP_DATA"
     if [ -n "$pk" ]; then
         if [ "$packages" = 1 ] || { [ "$assume_yes" = 0 ] && have_tty \
                 && confirm "Also remove the packages xvei installed ($pk)?" n; }; then
@@ -148,7 +147,7 @@ _remove_all() {
 
 xvei_remove() {
     require_root
-    local mode=self assume_yes=0 packages=0 arg
+    local mode=self assume_yes=0 packages=0 arg adopted
     for arg in "$@"; do
         case "$arg" in
             --all)      mode=all ;;
@@ -158,7 +157,13 @@ xvei_remove() {
         esac
     done
     [ "$packages" = 1 ] && [ "$mode" != all ] && die "--packages only goes with --all"
-    if [ "$mode" = self ]; then _plan_self; else _plan_all; fi
+    if [ "$mode" = self ]; then
+        _plan_self
+    else
+        state_exists && adopted="$(py state-get adopted)" ||
+            die "Cannot determine service ownership. Restore $XVEI_STATE before remove --all."
+        _plan_all
+    fi
     echo
     if [ "$assume_yes" = 0 ]; then
         have_tty || die "nothing removed: confirm with --yes when there is no terminal"
@@ -167,10 +172,10 @@ xvei_remove() {
 
     if [ "$mode" = self ]; then
         turnable_locked turnable_vk_remove || return 1
-        cert_hook_standalone
+        cert_hook_standalone || return 1
     else
-        _remove_all "$packages" "$assume_yes" || return 1
+        _remove_all "$packages" "$assume_yes" "$adopted" || return 1
     fi
-    _remove_xvei_files
+    _remove_xvei_files || die "Could not remove all XVEI files. Check permissions and retry."
     ok "xvei removed$([ "$mode" = all ] && echo " with everything it set up")"
 }

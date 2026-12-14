@@ -37,9 +37,7 @@ XVEI настраивает серверную часть на Linux VPS. На �
 ## Перед настройкой
 
 1. На новом VPS запустите [мастер установки](getting-started.md).
-   После установки добавляйте входы Xray через `xvei` → **Inbounds** → **Add inbound**,
-   внешние службы — через **Services / VPN** → **Proxy / DNS services** → **Add service**
-   или командами ниже. Серверные команды выполняйте от root.
+   Используйте **Connections & clients** или команды ниже от root.
 2. Для обычных подключений с TLS создайте A-запись домена на публичный IPv4
    VPS. Разрешите `80/tcp` для получения и продления сертификата Let's
    Encrypt. Если используете DNS-прокси (например, Cloudflare), для первой
@@ -142,6 +140,8 @@ xvei links vless_xhttp
 напрямую, затем проверьте поддержку XHTTP у своего CDN.
 
 ### VLESS WebSocket + TLS { #vless-ws }
+
+Xray 26.11.9 предупреждает об устаревании WebSocket. Для новых подключений проверьте поддержку [XHTTP](#vless-xhttp-tls) в клиенте.
 
 XVEI создаст [VLESS TLS](#vless-tls), если его ещё нет. Добавьте WebSocket на тот же
 домен и порт.
@@ -296,7 +296,7 @@ xvei inbound-mode hy2 native
 xvei remove-inbound hy2
 ```
 
-В меню используйте **Services / VPN** → **Proxy / DNS services** → **Change service routing mode** или
+В меню используйте **Connections & clients** → **Proxy and DNS** → **Change service routing mode** или
 **Remove inbound**. Перед переключением или удалением XVEI может попросить
 убрать связанные правила маршрутизации. Для удаления `vless-tls` сначала
 удалите подключения, которые делят его порт.

@@ -15,15 +15,15 @@ _docker_install() {
 
 warp_up() (
     exec 9>/run/xvei-warp.lock && flock 9 || return 1
-    _docker_install
+    _docker_install || return 1
     if docker ps -a --format '{{.Names}}' | grep -qx "$WARP_CONTAINER"; then
-        docker start "$WARP_CONTAINER" >/dev/null 2>&1 || true
+        xvei_owns warp || die "$WARP_CONTAINER already exists outside XVEI. Check docker inspect $WARP_CONTAINER."
+        docker start "$WARP_CONTAINER" && _warp_wait || return 1
         return 0
     fi
     mkdir -p "$WARP_DATA"
     log "starting WARP container (SOCKS5 127.0.0.1:1080)"
-    mark_managed warp
-    _warp_create && docker start "$WARP_CONTAINER"
+    _warp_create && mark_managed warp && docker start "$WARP_CONTAINER" && _warp_wait
 )
 
 _warp_create() {
@@ -90,8 +90,8 @@ warp_down() (
     command -v docker >/dev/null 2>&1 || return 0
     xvei_owns warp || return 0
     docker ps -a --format '{{.Names}}' | grep -qx "$WARP_CONTAINER" || return 0
-    docker rm -f "$WARP_CONTAINER" >/dev/null 2>&1 || true
-    rm -rf "$WARP_DATA"
+    docker rm -f "$WARP_CONTAINER" >/dev/null || return 1
+    rm -rf "$WARP_DATA" || return 1
     unmark_managed warp
     ok "WARP container removed"
 )

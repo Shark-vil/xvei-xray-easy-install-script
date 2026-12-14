@@ -58,9 +58,10 @@ def _finish(changed: bool, data: dict, cfg: dict | None = None, *,
     if changed:
         if backup:
             backups.create(_REASON)
-        st.save(data)
         if cfg is not None:
-            xc.save_pending(cfg)
+            st.stage(data, cfg)
+        else:
+            st.save(data)
         return 0
     util.log("no change")
     return 2
@@ -69,6 +70,7 @@ def _finish(changed: bool, data: dict, cfg: dict | None = None, *,
 def cmd_init(_a) -> int:
     p = st.state_path()
     if os.path.exists(p):
+        st.load(p)
         util.log(f"state already at {p}")
         return 2
     st.save(st.blank_state())
@@ -337,7 +339,7 @@ def cmd_set_meta(a) -> int:
     data = _load()
     before = json.dumps(data, sort_keys=True)
     if a.domain is not None:
-        if data.get("naive"):
+        if a.domain or data.get("naive"):
             naiveconf.validate_domain(a.domain)
         data["domain"] = a.domain or None
     if a.email is not None:
@@ -350,7 +352,7 @@ def cmd_set_meta(a) -> int:
         data["cert"]["fullchain"] = a.cert_fullchain
     if a.cert_privkey is not None:
         data["cert"]["privkey"] = a.cert_privkey
-    # the server IP is refreshed on every apply: no backup for that alone
+    # An address refresh alone needs no backup.
     only_ip = all(getattr(a, k) is None for k in (
         "domain", "email", "cert_mode", "cert_fullchain", "cert_privkey"))
     return _finish(json.dumps(data, sort_keys=True) != before, data, backup=not only_ip)
@@ -495,7 +497,7 @@ def cmd_site(a) -> int:
         print("  proxy <url|preset>  - reverse-proxy an upstream")
         for n, u in sites.PROXY_PRESETS.items():
             print(f"      preset {n}: {u}")
-        return 2
+        return 0
     # the site lives in nginx, config.json stays as it is
     return _finish(editor.set_site(data, _cfg(), a.kind, a.url), data)
 
@@ -608,6 +610,13 @@ def cmd_pretty(a) -> int:
 def cmd_ports(_a) -> int:
     for p in st.public_ports(_load(), _cfg(pending=True)):
         print(p)
+    return 0
+
+
+def cmd_tunnel_clients(a) -> int:
+    profile = tunnels.load(a.kind)
+    if profile:
+        print(*sorted(profile["clients"]), sep="\n")
     return 0
 
 
@@ -731,9 +740,13 @@ def cmd_summary(_a) -> int:
             print(f"    {util.SYM['bullet']} {bold(f'{t:<{width}}')}  {dim(d)}")
 
     util.header("Overview")
-    kv("Config", xc.config_path())
+    if not os.path.exists(st.state_path()):
+        util.warn("No XVEI state. Run xvei install for guided setup.")
+    if os.path.exists(xc.pending_path()):
+        util.warn(f"Unapplied config. Review with xvei show-config {xc.pending_path()} before xvei apply.")
+    kv("Config", xc.config_path() if os.path.isfile(xc.config_path()) else "(no Xray config)")
     kv("Domain", data.get("domain") or dim("(none)"))
-    kv("Certificate", data["cert"]["mode"])
+    kv("Certificate", data["cert"].get("mode", "none"))
     now = routing.detect(cfg)
     detail = f"everything else {util.SYM['arrow']} {now['exit'] or 'default route'}"
     if now["country_exit"]:
@@ -752,8 +765,8 @@ def cmd_summary(_a) -> int:
 
 
 _WIZARD_TYPES = [
-    ("vless-tls", "VLESS TLS (Vision)"),
-    ("vless-ws", "VLESS WebSocket"),
+    ("vless-tls", "VLESS TLS (Vision, requires a domain)"),
+    ("vless-ws", "VLESS WebSocket (legacy transport)"),
     ("vless-tcp-reality", "VLESS TCP + REALITY + Vision"),
     ("vless-xhttp-reality", "VLESS XHTTP + REALITY"),
     ("vless-xhttp-tls", "VLESS XHTTP + TLS cert"),
@@ -774,59 +787,90 @@ _WIZARD_TYPES = [
 def cmd_wizard(a) -> int:
     data, cfg = _load(), _cfg()
     util.header("Install wizard")
-    chosen: list[str] = []
-    for val, label in _WIZARD_TYPES:
-        if util.confirm(f"Enable {label}?", default_yes=(val == "vless-tls")):
-            chosen.append(val)
-    if not chosen:
-        util.die("nothing selected")
+    valid = {str(i) for i in range(1, len(_WIZARD_TYPES) + 1)}
+    for i, (_, label) in enumerate(_WIZARD_TYPES, 1):
+        print(f"  {i:2}) {label}")
+    print("   0) Cancel")
+    while True:
+        raw = util.prompt("Connections by number (e.g. 1 or 1,2)", "1")
+        if raw == "0":
+            util.log("Cancelled")
+            return 2
+        numbers = raw.replace(",", " ").split()
+        if numbers and set(numbers) <= valid:
+            break
+        util.warn(f"Choose 1 to {len(_WIZARD_TYPES)}, or 0 to cancel.")
+    chosen = [kind for i, (kind, _) in enumerate(_WIZARD_TYPES, 1) if str(i) in numbers]
     selected_vpns = [kind for kind in chosen if kind in vpn.MODES and vpn.load(kind) is None]
     chosen = [kind for kind in chosen if kind not in vpn.MODES]
     rides_443 = set(st.FALLBACK_TYPES) | {"vless-xhttp-tls"}
     if rides_443 & set(chosen) and "vless-tls" not in chosen and not xc.terminator(cfg):
         util.log("vless-tls auto-enabled (required for the chosen fallback inbounds)")
         chosen.insert(0, "vless-tls")
-    if (set(st.TLS_TYPES) & set(chosen) or "hysteria2" in chosen) and not data.get("domain"):
-        data["domain"] = util.prompt("Your real domain (A record -> this server)")
-        data["email"] = util.prompt("Email for Let's Encrypt")
-        data["cert"]["mode"] = "letsencrypt"
-        data["cert"]["fullchain"] = f"/etc/letsencrypt/live/{data['domain']}/fullchain.pem"
-        data["cert"]["privkey"] = f"/etc/letsencrypt/live/{data['domain']}/privkey.pem"
+    website = bool((set(st.TLS_TYPES) | {"naive"}) & set(chosen))
+    if "hysteria2" in chosen and not data.get("domain") and not website:
+        domain = util.prompt("Optional DNS name for Hysteria2 (vpn.example.org, Enter for self-signed)")
+        if domain:
+            editor._ensure_domain(data, domain)
 
     for itype in chosen:
         mode = editor.choose_service_mode() if itype in st.SERVICES else None
         editor.add_inbound(data, cfg, itype, mode=mode)
 
+    options = []
     if selected_vpns:
         for kind in selected_vpns:
             if xc.find_inbound(cfg, kind):
                 util.die(f"the tag {kind} already belongs to an Xray inbound")
         occupied = set(st.public_ports(data, cfg, public_only=False))
         defaults = {**data, "server_ip": data.get("server_ip") or a.server_ip}
-        options = []
         for kind in selected_vpns:
             plan = vpn.plan(kind, defaults, occupied)
             occupied.add(f"{plan['port']}/{vpn.MODES[kind][0]}")
             options.append(plan)
+    if not chosen and not selected_vpns:
+        util.log("Selected VPNs already installed")
+        return 2
+
+    if website and util.confirm("Customize the website on your domain?", default_yes=False):
+        editor.menu_site(data, cfg)
+
+    if chosen and "xray" in st.needs(data, cfg) and util.confirm("Customize routing rules?", default_yes=False):
+        editor.menu_template(data, cfg)
+    util.header("Review setup")
+    print("  Connections: " + ", ".join(chosen + selected_vpns))
+    if chosen and "xray" in st.needs(data, cfg):
+        print("  Routing template: " + routing.detect(cfg)["template"])
+    if data.get("domain"):
+        print("  Domain: " + data["domain"])
+    ports = set(st.public_ports(data, cfg))
+    ports.update(f"{p['port']}/{vpn.MODES[p['kind']][0]}" for p in options)
+    if ports:
+        print("  Public ports: " + ", ".join(sorted(ports)))
+    if not util.confirm("Save settings and apply this setup?"):
+        util.log("Cancelled")
+        return 2
+    if options:
         Path(a.vpn_plan).write_text(json.dumps(options), encoding="utf-8")
     if not chosen:
+        if not os.path.exists(st.state_path()):
+            st.save(data)
         return 4
-
-    if (set(st.TLS_TYPES) | {"naive"}) & set(chosen):
-        if util.confirm("Configure the camouflage site (what a browser sees on the domain)?",
-                        default_yes=False):
-            editor.menu_site(data, cfg)
-
-    if "xray" in st.needs(data, cfg):
-        editor.menu_template(data, cfg)
-        xc.save_pending(cfg)
-    st.save(data)
-    util.ok("wizard complete")
+    if os.path.exists(st.state_path()):
+        backups.create("install")
+    if a.server_ip:
+        data["server_ip"] = a.server_ip
+    st.stage(data, cfg)
     return 0
 
 
+class XveiParser(argparse.ArgumentParser):
+    def __init__(self, **kwargs):
+        super().__init__(allow_abbrev=False, **kwargs)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="pyengine")
+    p = XveiParser(prog="xvei")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init").set_defaults(fn=cmd_init)
 
@@ -911,6 +955,9 @@ def build_parser() -> argparse.ArgumentParser:
     vp_plan.set_defaults(fn=cmd_vpn_install_plan)
     sub.add_parser("vpn-check-ports").set_defaults(fn=cmd_vpn_check_ports)
 
+    clients = sub.add_parser("tunnel-clients")
+    clients.add_argument("kind", choices=tunnels.KINDS)
+    clients.set_defaults(fn=cmd_tunnel_clients)
     tunnel = sub.add_parser("tunnel")
     actions = tunnel.add_subparsers(dest="action", required=True)
     for action in ("list", "remove-all", "renew"):
@@ -1047,14 +1094,16 @@ def main(argv: list[str]) -> int:
     global _REASON
     # share links carry credentials: keep them out of backup labels
     _REASON = " ".join(a for a in argv if "://" not in a)[:80]
-    args = build_parser().parse_args(argv)
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as e:
+        # argparse uses 2 for invalid arguments. XVEI reserves 2 for no change.
+        return 1 if e.code else 0
     try:
         return args.fn(args)
     except SystemExit as e:
         return int(e.code) if isinstance(e.code, int) else 1
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
-        if not args.cmd.startswith("vpn") and args.cmd not in ("wizard", "vaydns", "tunnel"):
-            raise
         util.err(str(e))
         return 1
     except KeyboardInterrupt:

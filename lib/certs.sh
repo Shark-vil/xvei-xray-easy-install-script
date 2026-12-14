@@ -2,7 +2,7 @@
 # TLS certificates: Let's Encrypt (standalone) with a self-signed fallback.
 
 cert_issue() {
-    local domain email
+    local domain email rc=0
     domain="$(state_get domain)"
     email="$(state_get email)"
     [ -n "$domain" ] || die "no domain in state; run: xvei set-meta --domain <d> --email <e>"
@@ -13,7 +13,8 @@ cert_issue() {
     if [ -e "$fullchain" ] && [ -e "$privkey" ]; then
         log "certificate for $domain already present"
         py set-meta --cert-mode letsencrypt \
-            --cert-fullchain "$fullchain" --cert-privkey "$privkey" >/dev/null
+            --cert-fullchain "$fullchain" --cert-privkey "$privkey" >/dev/null || rc=$?
+        [ "$rc" = 0 ] || [ "$rc" = 2 ] || return 1
     else
         ensure_bin certbot
         log "requesting Let's Encrypt certificate for $domain"
@@ -26,17 +27,19 @@ cert_issue() {
             --email "$email" -d "$domain"; then
             issued=1
         fi
-        [ "$nginx_was_active" = 0 ] || systemctl start nginx
-        [ "$xray_was_active" = 0 ] || systemctl start xray
+        if [ "$nginx_was_active" = 1 ]; then systemctl start nginx && check_service nginx || rc=1; fi
+        if [ "$xray_was_active" = 1 ]; then systemctl start xray && check_service xray || rc=1; fi
+        [ "$rc" = 0 ] || return 1
         if [ "$issued" = 1 ]; then
             py set-meta --cert-mode letsencrypt \
-                --cert-fullchain "$fullchain" --cert-privkey "$privkey" >/dev/null
+                --cert-fullchain "$fullchain" --cert-privkey "$privkey" >/dev/null || rc=$?
+            [ "$rc" = 0 ] || [ "$rc" = 2 ] || return 1
         elif [ "${1:-}" = trusted ]; then
             err "This service requires a trusted certificate. Check the DNS records and TCP port 80, then run xvei apply."
             return 1
         else
             warn "certbot failed; falling back to a self-signed certificate"
-            cert_selfsigned "$domain"
+            cert_selfsigned "$domain" || return 1
         fi
     fi
     if [ "${1:-}" = trusted ]; then
@@ -46,9 +49,10 @@ cert_issue() {
     if [ "$(state_get cert.mode)" = letsencrypt ]; then
         xray_access_group || die "cannot configure the Xray service group"
         _cert_copy_xray "/etc/letsencrypt/live/$domain" || die "cannot copy Xray certificates"
+        rc=0
         py set-meta --cert-fullchain /etc/xray/certs/fullchain.pem \
-            --cert-privkey /etc/xray/certs/privkey.pem >/dev/null \
-            || die "cannot save Xray certificate paths"
+            --cert-privkey /etc/xray/certs/privkey.pem >/dev/null || rc=$?
+        [ "$rc" = 0 ] || [ "$rc" = 2 ] || die "cannot save Xray certificate paths"
     fi
     _cert_install_deploy_hook "$domain"
     if command -v certbot >/dev/null 2>&1; then _cert_enable_renew_timer; fi
@@ -81,11 +85,13 @@ cert_selfsigned() {
     local domain="${1:-$(state_get domain)}"
     local dir="/etc/hysteria"
     mkdir -p "$dir"
+    local rc=0
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
         -keyout "$dir/self.key" -out "$dir/self.crt" -days 3650 -nodes \
-        -subj "/CN=${domain:-localhost}" >/dev/null 2>&1
+        -subj "/CN=${domain:-localhost}" >/dev/null 2>&1 || return 1
     py set-meta --cert-mode selfsigned \
-        --cert-fullchain "$dir/self.crt" --cert-privkey "$dir/self.key" >/dev/null
+        --cert-fullchain "$dir/self.crt" --cert-privkey "$dir/self.key" >/dev/null || rc=$?
+    [ "$rc" = 0 ] || [ "$rc" = 2 ]
 }
 
 # Certbot runs every executable in renewal-hooks/deploy/ after ANY certificate
@@ -145,10 +151,10 @@ src=$(printf '%q' "/etc/letsencrypt/live/$(state_get domain)")
 [ -z \"\${RENEWED_LINEAGE:-}\" ] || [ \"\$RENEWED_LINEAGE\" = \"\$src\" ] || exit 0
 _cert_copy_xray \"\$src\" || exit 1"
     fi
-    if [ -f "$HY2_CONFIG" ] && [ "$(state_get cert.mode)" = "letsencrypt" ]; then
+    if [ -f "$HY2_CONFIG" ] && xvei_owns hysteria2 && [ "$(state_get cert.mode)" = "letsencrypt" ]; then
         hy2="install -m 644 \"$(state_get cert.fullchain)\" $HY2_DIR/cert.crt
 install -m 640 \"$(state_get cert.privkey)\" $HY2_DIR/cert.key
-chgrp hysteria $HY2_DIR/cert.key 2>/dev/null || chmod 644 $HY2_DIR/cert.key"
+chgrp --reference=$HY2_CONFIG $HY2_DIR/cert.key || exit 1"
     fi
     cat > /etc/letsencrypt/renewal-hooks/deploy/restart-xray.sh <<EOF
 #!/bin/bash
@@ -163,7 +169,7 @@ systemctl is-enabled --quiet $HY2_SERVICE 2>/dev/null && systemctl restart $HY2_
 systemctl is-active --quiet $NAIVE_SERVICE 2>/dev/null && systemctl restart $NAIVE_SERVICE
 exit 0
 EOF
-    chmod +x /etc/letsencrypt/renewal-hooks/deploy/restart-xray.sh
+    chmod +x /etc/letsencrypt/renewal-hooks/deploy/restart-xray.sh || return 1
     rm -f "$old"
     _cert_drop_renew_hook_line
 }
@@ -184,21 +190,23 @@ cert_hook_teardown() {
 
 # called by certbot after a successful renewal (see xvei.sh `_renew-hook`)
 cert_renew_hook_run() {
-    py tunnel renew || warn "could not restart a tunnel after certificate renewal"
+    local unit rc=0
+    py tunnel renew || rc=1
     if [ "$(state_get cert.mode)" = letsencrypt ]; then
-        local src="/etc/letsencrypt/live/$(state_get domain)"
-        [ -z "${RENEWED_LINEAGE:-}" ] || [ "$RENEWED_LINEAGE" = "$src" ] || return 0
+        local src
+        src="$(state_get domain)" || return 1
+        src="/etc/letsencrypt/live/$src"
+        [ -z "${RENEWED_LINEAGE:-}" ] || [ "$RENEWED_LINEAGE" = "$src" ] || return "$rc"
         _cert_copy_xray "$src" || return 1
     fi
     log "Let's Encrypt certificate renewed - restarting services"
-    if command -v hysteria >/dev/null 2>&1 && [ -f "$HY2_CONFIG" ]; then
-        hy2_sync_cert
+    if [ -f "$HY2_CONFIG" ] && xvei_owns hysteria2; then
+        hy2_sync_cert || return 1
     fi
-    systemctl restart xray.service 2>/dev/null || true
-    command -v nginx >/dev/null 2>&1 && systemctl restart nginx.service 2>/dev/null || true
-    systemctl is-enabled "$HY2_SERVICE" >/dev/null 2>&1 \
-        && systemctl restart "$HY2_SERVICE" 2>/dev/null || true
-    systemctl is-active --quiet "$NAIVE_SERVICE" 2>/dev/null \
-        && systemctl restart "$NAIVE_SERVICE" || true
-    if systemctl cat xray.service >/dev/null 2>&1; then check_service xray || true; fi
+    for unit in xray.service nginx.service "$HY2_SERVICE" "$NAIVE_SERVICE"; do
+        if systemctl is-active --quiet "$unit"; then
+            systemctl restart "$unit" && check_service "$unit" || rc=1
+        fi
+    done
+    return "$rc"
 }

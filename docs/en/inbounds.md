@@ -36,10 +36,7 @@ Use Trojan or VMess if your client requires it.
 
 ## Before you start
 
-1. On a new VPS, run the [setup wizard](getting-started.md). After installation,
-   add Xray connections through `xvei` → **Inbounds** → **Add inbound** and external
-   services through **Services / VPN** → **Proxy / DNS services** → **Add service**, or use
-   the commands below. Run server commands as root.
+1. On a new VPS, run the [setup wizard](getting-started.md). Use **Connections & clients** or the commands below as root.
 2. For regular TLS connections, create an A record pointing your domain to
    the VPS public IPv4. Allow `80/tcp` for Let's Encrypt issuance and
    renewal. If you use a DNS provider with proxying (such as Cloudflare),
@@ -142,6 +139,8 @@ includes the domain and path. If you plan to use a CDN, first check the
 direct connection, then verify XHTTP support with your CDN.
 
 ### VLESS WebSocket + TLS { #vless-ws }
+
+Xray 26.11.9 reports WebSocket as deprecated. For new connections, check whether your client supports [XHTTP](#vless-xhttp-tls).
 
 XVEI creates [VLESS TLS](#vless-tls) if needed. Add WebSocket on the same
 domain and port.
@@ -298,6 +297,6 @@ xvei inbound-mode hy2 native
 xvei remove-inbound hy2
 ```
 
-In the menu, use **Services / VPN** → **Proxy / DNS services** → **Change service routing mode** or
+In the menu, use **Connections & clients** → **Proxy and DNS** → **Change service routing mode** or
 **Remove inbound**. XVEI may ask you to remove related routing rules first.
 Before removing `vless-tls`, remove the connections that share its port.

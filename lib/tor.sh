@@ -3,10 +3,13 @@
 
 tor_up() {
     ensure_bin tor
-    # a tor that was already running is not ours to stop later
-    systemctl is-active --quiet tor || systemctl is-active --quiet tor@default \
-        || mark_managed tor
-    systemctl enable --now tor 2>/dev/null || systemctl enable --now tor@default 2>/dev/null || true
+    local unit=tor
+    if systemctl cat tor@default.service >/dev/null 2>&1; then unit=tor@default; fi
+    if ! systemctl is-active --quiet "$unit"; then
+        mark_managed tor || return 1
+        systemctl enable --now "$unit" || return 1
+    fi
+    check_service "$unit" || return 1
     ok "tor running (SOCKS5 127.0.0.1:9050)"
 }
 
@@ -24,9 +27,10 @@ tor_update() {
 tor_down() {
     command -v tor >/dev/null 2>&1 || return 0
     xvei_owns tor || return 0
-    systemctl is-active --quiet tor || systemctl is-active --quiet tor@default || return 0
-    systemctl disable --now tor 2>/dev/null || true
-    systemctl disable --now tor@default 2>/dev/null || true
+    local unit=tor
+    if systemctl cat tor@default.service >/dev/null 2>&1; then unit=tor@default; fi
+    systemctl is-active --quiet "$unit" || return 0
+    systemctl disable --now "$unit" || return 1
     unmark_managed tor
     ok "tor stopped"
 }

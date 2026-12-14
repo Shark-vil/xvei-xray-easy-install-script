@@ -45,4 +45,12 @@ check_service() { echo "unexpected service check" >&2; exit 1; }
 if xray_activate_config "$XRAY_PENDING"; then exit 1; fi
 cmp "$XRAY_CONFIG" "$tmp/expected.json"
 [[ "$(stat -c '%u:%g:%a' "$XRAY_CONFIG")" = "$original_access" ]]
+export XVEI_STATE="$tmp/state"
+python3 pyengine init
+cp "$XVEI_STATE" "$tmp/before"
+python3 pyengine add-inbound vless-tls --domain vpn.example.org --email admin@example.org
+python3 pyengine set-meta --email updated@example.org
+_reject_pending
+cmp "$XVEI_STATE" "$tmp/before"
+[[ ! -e "$XRAY_PENDING" ]]
 echo 'Xray repair and config rollback checks passed'

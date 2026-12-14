@@ -109,5 +109,5 @@ nginx_teardown() {
     if ! is_adopted && [ -e "$NGINX_SITE_AVAILABLE" ] && [ ! -e "$NGINX_SITE_ENABLED" ]; then
         ln -s "$NGINX_SITE_AVAILABLE" "$NGINX_SITE_ENABLED"
     fi
-    systemctl restart nginx 2>/dev/null || true
+    systemctl restart nginx && check_service nginx
 }

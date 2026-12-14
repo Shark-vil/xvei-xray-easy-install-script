@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import backups
 import editor
 import sites
 import state
@@ -16,6 +17,44 @@ import vpn
 
 
 class SetupFlows(unittest.TestCase):
+    def test_cli_errors_and_help_do_not_request_apply(self):
+        root = Path(__file__).resolve().parents[1]
+        for args, code in [(["add-inbound"], 1), (["add-inbound", "--help"], 0),
+                           (["add-inbound", "vless-tls"], 1)]:
+            with self.subTest(args=args), tempfile.TemporaryDirectory() as d:
+                env = dict(os.environ, XVEI_STATE=d + "/state", XVEI_XRAY_CONFIG=d + "/config.json")
+                result = subprocess.run([sys.executable, str(root / "pyengine"), *args],
+                                        env=env, input="", start_new_session=True, timeout=5,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                if code:
+                    self.assertFalse(result.stdout)
+                self.assertFalse(list(Path(d).iterdir()))
+
+    def test_backup_permissions_pending_and_bad_restore(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, XVEI_STATE=d + "/state",
+                                                           XVEI_XRAY_CONFIG=d + "/config.json"):
+            original = state.blank_state()
+            state.save(original)
+            secret = Path(d, "state.bak")
+            target = Path(d, "unrelated")
+            target.write_text("unchanged")
+            secret.symlink_to(target)
+            state.stage(dict(original, domain="vpn.example.org"), {"inbounds": []})
+            self.assertEqual(target.read_text(), "unchanged")
+            self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
+            state.save(dict(state.load(), email="admin@example.org"))
+            self.assertEqual(state.load(d + "/state.previous"), original)
+            with self.assertRaises(SystemExit):
+                state.stage(original, {"inbounds": [1]})
+            before = Path(d, "state").read_bytes()
+            with patch.object(backups, "load", return_value={"state": "[]", "config": "{}"}), self.assertRaises(SystemExit):
+                backups.restore("damaged")
+            self.assertEqual(before, Path(d, "state").read_bytes())
+            with self.assertRaises(SystemExit):
+                state.parse('{"version":999}', "state")
+
     def test_bad_port_reprompts_and_explicit_bad_port_fails_cleanly(self):
         with patch.object(util, "prompt", side_effect=["vpn.example.org", "0", "65536", "8443"]) as prompt:
             self.assertEqual(util.port("HTTPS port", 443), 8443)

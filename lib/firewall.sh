@@ -187,7 +187,7 @@ menu_firewall() {
     ui_opt 2 "Setup" "configure firewalld or edit UFW rules"
     ui_opt 3 "Edit UFW rules" "preview rule and suggestion changes"
     ui_back
-    case "$(read_value "Choose" 0)" in
+    case "$(choose_number 3)" in
         1) fw_open ;;
         2) fw_setup ;;
         3) require_root; fw_ufw edit ;;

@@ -34,7 +34,7 @@ and JSON files as server credentials.
 3. Select the profile and start the connection. If the client runs a local
    proxy, set that address in your browser or other app.
 
-In the XVEI menu, use **Links / QR codes**.
+In the XVEI menu, use **Links and QR codes**.
 
 ## Direct access to local sites
 

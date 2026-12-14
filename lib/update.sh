@@ -103,26 +103,29 @@ _check_xdns() {
 
 _update_xray() {
     log "updating xray-core"
-    bash -c "$(curl -fsSL "$XRAY_INSTALL_URL")" @ install || { err "xray update failed"; return 1; }
+    run_installer "$XRAY_INSTALL_URL" @ install || { err "xray update failed"; return 1; }
     if [ -f "$XRAY_CONFIG" ] && ! xray_test "$XRAY_CONFIG"; then
         warn "the new xray rejects the current config; check: xvei apply"
         return 1
     fi
-    xray_restart
-    check_service xray || true
+    xray_restart && sleep 1 && check_service xray
 }
 
 _update_hy2() {
     log "updating hysteria2"
-    bash -c "$(curl -fsSL "$HY2_INSTALL_URL")" || { err "hysteria2 update failed"; return 1; }
+    run_installer "$HY2_INSTALL_URL" || { err "hysteria2 update failed"; return 1; }
     if systemctl is-enabled --quiet "$HY2_SERVICE" 2>/dev/null; then
-        systemctl restart "$HY2_SERVICE"
-        check_service "$HY2_SERVICE" || true
+        systemctl restart "$HY2_SERVICE" && check_service "$HY2_SERVICE"
     fi
 }
 
+_restart_if_running() {
+    systemctl is-active --quiet "$1" || return 0
+    systemctl try-restart "$1" && check_service "$1"
+}
+
 _update_turnable() {
-    turnable_install && systemctl try-restart "$TURNABLE_SERVICE"
+    turnable_install && _restart_if_running "$TURNABLE_SERVICE"
 }
 
 _apply_updates() {
@@ -132,7 +135,7 @@ _apply_updates() {
             xray)      _update_xray || rc=1 ;;
             hysteria2) _update_hy2 || rc=1 ;;
             turnable)  turnable_locked _update_turnable || rc=1 ;;
-            naive)     naive_install update && systemctl try-restart "$NAIVE_SERVICE" || rc=1 ;;
+            naive)     naive_install update && _restart_if_running "$NAIVE_SERVICE" || rc=1 ;;
             xdns)      xdns_apply update || rc=1 ;;
             geo)       xray_update_geo || rc=1 ;;
             warp)      warp_update || rc=1 ;;
@@ -162,7 +165,7 @@ check_updates() {
     _check_xdns
     _geo_check
     # Mutable image tags and distro packages are checked by their updater.
-    if command -v docker >/dev/null && docker inspect --type container "$WARP_CONTAINER" >/dev/null 2>&1; then
+    if command -v docker >/dev/null && xvei_owns warp && docker inspect --type container "$WARP_CONTAINER" >/dev/null 2>&1; then
         _upd_row warp installed upstream "check during update"; _UPD+=(warp)
     fi
     if command -v tor >/dev/null; then
@@ -172,7 +175,7 @@ check_updates() {
 
     mapfile -t _UPD < <(printf '%s\n' "${_UPD[@]}" | awk 'NF && !seen[$0]++')
     if [ "${#_UPD[@]}" -eq 0 ]; then
-        ok "nothing to update"
+        log "No automatic updates available. Check unknown versions above."
         return 0
     fi
     if ! have_tty; then
@@ -180,25 +183,27 @@ check_updates() {
         return 0
     fi
     if [ "${#_UPD[@]}" -eq 1 ]; then
-        confirm "Install update (${_UPD[0]})?" y && _apply_updates
-        return 0
+        confirm "Install update (${_UPD[0]})?" n || return 0
+    else
+        _pick_updates || return 0
     fi
-    _pick_updates && _apply_updates
+    _apply_updates
 }
 
-# narrow _UPD down to what the user picks: all (default), none, or some names
+# narrow _UPD down to what the user picks: all, none (default), or some names
 _pick_updates() {
-    local ans c picked
+    local ans c picked requested
     while true; do
-        ans="$(read_value "Install which: all, none, or some of: ${_UPD[*]}" all)"
+        ans="$(read_value "Install which: all, none, or some of: ${_UPD[*]}" none)" || return 1
         case "${ans,,}" in
             all) return 0 ;;
             none|n|no) log "nothing installed"; return 1 ;;
         esac
         picked=()
-        for c in ${ans//,/ }; do
+        read -ra requested <<< "${ans//,/ }"
+        for c in "${requested[@]}"; do
             if [[ " ${_UPD[*]} " == *" $c "* ]]; then
-                picked+=("$c")
+                [[ " ${picked[*]} " == *" $c "* ]] || picked+=("$c")
             else
                 warn "not in the list: $c"; continue 2
             fi

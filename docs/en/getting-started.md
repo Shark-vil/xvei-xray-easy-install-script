@@ -20,21 +20,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Shark-vil/xvei-xray-easy-ins
 
 If `curl` is missing, see [installation methods](install.md#ways-to-install).
 If Xray is already set up, XVEI first [adopts the existing configuration](install.md#server-with-xray-already-installed).
-Then open `xvei` → **Inbounds** or use the commands in the
-[connection guides](inbounds.md).
+Use an interactive terminal (`ssh -t` for a remote command). For unattended setup, see [xvei init](commands.md#setup).
 
-On a new server the wizard asks a few questions:
-
-1. Which types to enable. Start with one. Press Enter to accept a default.
-   If you have no domain, answer “no” when offered VLESS TLS.
-2. Which ports to use and whether you need a domain. To issue a certificate,
-   enter the domain and your Let's Encrypt email. For a Hysteria 2 setup
-   without a domain, leave both fields blank.
-3. How to run Hysteria 2, NaïveProxy or Turnable. Standalone mode connects
-   directly. Xray mode uses the main Xray routing rules.
-4. Which site to show on your domain and which routing rules to use, if
-   prompted. For a new setup with the usual VPS egress, choose template
-   `None` and keep the suggested default route.
+1. Enter one or more connection numbers, e.g. `1` or `1,2`. Enter accepts VLESS TLS, which requires a domain. Choose `0` to cancel.
+2. For TLS, enter a domain from your DNS provider pointing to this server and your contact email. For standalone Hysteria 2 without a domain, leave the DNS name blank.
+3. Keep the website and routing defaults or customize them. Review connections and public ports before saving. Declining leaves connection settings unchanged. Installed dependencies remain.
 
 ## 3. Connect your device
 

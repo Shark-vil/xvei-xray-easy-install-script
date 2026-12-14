@@ -31,7 +31,7 @@ xvei check-updates
 ```
 
 Показывает обновления XVEI, Xray, Hysteria 2, Turnable, NaïveProxy, XDNS
-и геоданных. В меню выберите **Updates**. Если XVEI запущен из
+и геоданных. В меню выберите **Check for updates**. Если XVEI запущен из
 Git-клона, обновите его через `git pull`.
 
 ## Файрвол

@@ -13,12 +13,8 @@ is_adopted() { [ "$(state_get adopted)" = "True" ]; }
 mark_managed()   { mkdir -p "$XVEI_MARKERS" && touch "$XVEI_MARKERS/$1"; }
 unmark_managed() { rm -f "$XVEI_MARKERS/$1"; }
 
-# xvei_owns <component>: may xvei stop / remove it? On a regular install xvei
-# owns everything it manages; on an adopted one only what it started itself.
-xvei_owns() {
-    [ -e "$XVEI_MARKERS/$1" ] && return 0
-    ! is_adopted
-}
+# Only services marked during setup belong to XVEI.
+xvei_owns() { [ -f "$XVEI_MARKERS/$1" ]; }
 
 # Refuse setups xvei cannot take over safely - nothing is changed either way.
 adopt_preflight() {
@@ -49,9 +45,9 @@ adopt_existing() {
     py set-meta --server-ip "$(server_ip)" >/dev/null 2>&1 || true
     [ -e /usr/local/bin/xvei ] || ln -sf "$XVEI_ROOT/xvei.sh" /usr/local/bin/xvei
     echo
-    py summary
+    py summary || return 1
     echo
-    ok "adopted: nothing was installed, rewritten or restarted"
+    ok "Existing Xray configuration adopted. Xray was left running as configured."
     log "xvei works on this config.json as it is, hand edits included; before"
     log "its first change the original is saved as $XRAY_CONFIG.xvei-orig"
 }
@@ -63,16 +59,19 @@ remove_adopted() {
     xvei_owns hysteria2 && hy2_remove_pkg
     turnable_down || return 1
     naive_down || return 1
-    warp_down
-    tor_down
-    nginx_teardown
+    warp_down || return 1
+    tor_down || return 1
+    nginx_teardown || return 1
     cert_hook_teardown
     # without a terminal the current config is kept
     if [ -f "$XRAY_CONFIG.xvei-orig" ] && have_tty \
         && confirm "Restore the original config.json (as it was before xvei)?" y; then
-        cp -f "$XRAY_CONFIG.xvei-orig" "$XRAY_CONFIG"
-        xray_restart
-        check_service xray || true
+        local staged
+        staged="$(mktemp "$XRAY_DIR/.xvei-restore.XXXXXX.json")" || return 1
+        if ! cp -- "$XRAY_CONFIG.xvei-orig" "$staged" || ! xray_test "$staged" || ! xray_activate_config "$staged"; then
+            rm -f -- "$staged"
+            return 1
+        fi
     fi
     log "Xray itself stays installed"
 }

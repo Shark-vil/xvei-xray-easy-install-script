@@ -140,5 +140,9 @@ ensure_core_deps() {
     ensure_bin qrencode
     ensure_bin openssl
     ensure_bin tar
+    case "$_PKG" in
+        dnf|yum) ensure_bin ss iproute ;;
+        *) ensure_bin ss iproute2 ;;
+    esac
     ensure_python
 }

@@ -52,11 +52,11 @@ def _ensure_domain(data: dict, domain: str | None = None, email: str | None = No
             util.die("a different domain is already configured; change it with set-meta first")
     if data.get("domain"):
         return
-    dom = domain or util.prompt("Your real domain (A record -> this server)")
+    dom = domain or util.prompt("Domain from your DNS provider (e.g. vpn.example.org, A record pointing here)")
     naiveconf.validate_domain(dom)
     data["domain"] = dom
     if not data.get("email"):
-        data["email"] = email or (f"admin@{dom}" if domain else util.prompt("Email for Let's Encrypt", f"admin@{dom}"))
+        data["email"] = email or (f"admin@{dom}" if domain else util.prompt("Your contact email for Let's Encrypt", f"admin@{dom}"))
     data["cert"]["mode"] = "letsencrypt"
     data["cert"]["fullchain"] = f"/etc/letsencrypt/live/{dom}/fullchain.pem"
     data["cert"]["privkey"] = f"/etc/letsencrypt/live/{dom}/privkey.pem"

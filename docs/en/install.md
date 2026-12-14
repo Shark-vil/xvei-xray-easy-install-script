@@ -17,8 +17,7 @@ They require a running Docker Engine. On an existing XVEI setup, use the
 
 On other systems the installer warns and asks before going on.
 
-You need root access, systemd and Python 3.7+. If Python is missing, the
-installer tries to add it from the system repository. Xray, Certbot, nginx
+You need root access, systemd and Python 3.7+. Setup installs missing dependencies, including Python and `ss`, from the system repositories. Xray, Certbot, nginx
 and additional services are installed based on the selected settings.
 
 On CentOS the installer also turns on EPEL (certbot, tor and qrencode live

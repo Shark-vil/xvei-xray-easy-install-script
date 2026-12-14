@@ -30,7 +30,7 @@ xvei check-updates
 ```
 
 Shows available updates for XVEI, Xray, Hysteria 2, Turnable, NaïveProxy,
-XDNS and geodata. In the menu, choose **Updates**. If XVEI runs from a Git
+XDNS and geodata. In the menu, choose **Check for updates**. If XVEI runs from a Git
 clone, update it with `git pull`.
 
 ## Firewall

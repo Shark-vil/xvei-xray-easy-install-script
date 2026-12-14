@@ -47,22 +47,33 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
         export XVEI_ASCII=1 ;;
 esac
 
-log()   { echo -e "${_c_info}${_s_info}${_c_off} $*"; }
-ok()    { echo -e "${_c_ok}${_s_ok}${_c_off} $*"; }
-warn()  { echo -e "${_c_warn}!${_c_off} $*" >&2; }
-err()   { echo -e "${_c_err}${_s_err} $*${_c_off}" >&2; }
+log()   { printf '%s%s%s %s\n' "$_c_info" "$_s_info" "$_c_off" "$*"; }
+ok()    { printf '%s%s%s %s\n' "$_c_ok" "$_s_ok" "$_c_off" "$*"; }
+warn()  { printf '%s!%s %s\n' "$_c_warn" "$_c_off" "$*" >&2; }
+err()   { printf '%s%s %s%s\n' "$_c_err" "$_s_err" "$*" "$_c_off" >&2; }
 die()   { err "$*"; exit 1; }
+
+_width=80
+if [ -t 1 ]; then
+    read -r _ _width < <(stty size 2>/dev/null </dev/tty) || _width=80
+    [ "$_width" -gt 0 ] || _width=80
+fi
 
 # ui_header <title>: a blank line, then `── Title ─────`
 ui_header() {
     local t="$1" line="$_s_rule$_s_rule $1 " i
-    for ((i = ${#t} + 4; i < 60; i++)); do line+="$_s_rule"; done
+    for ((i = ${#t} + 4; i < 60 && i < _width; i++)); do line+="$_s_rule"; done
     printf '\n%s%s%s\n' "$_c_head" "$line" "$_c_off"
 }
 ui_group() { printf '%s  %s%s\n' "$_c_group" "$1" "$_c_off"; }
 # ui_opt <number> <label> [hint]: one menu line, hints dimmed and aligned
 ui_opt() {
-    printf '  %s%3s)%s %-20s %s%s%s\n' "$_c_info" "$1" "$_c_off" "$2" "$_c_dim" "${3:-}" "$_c_off"
+    local hint="${3:-}"
+    if [ -z "$hint" ] || (( _width < 30 + ${#hint} || _width < 10 + ${#2} + ${#hint} )); then
+        printf '  %s%3s)%s %s\n' "$_c_info" "$1" "$_c_off" "$2"
+    else
+        printf '  %s%3s)%s %-21s %s%s%s\n' "$_c_info" "$1" "$_c_off" "$2" "$_c_dim" "$hint" "$_c_off"
+    fi
 }
 ui_back() { printf '  %s%3s) %s%s\n' "$_c_dim" 0 "${1:-Back}" "$_c_off"; }
 ui_dim()  { printf '%s%s%s\n' "$_c_dim" "$*" "$_c_off"; }
@@ -99,26 +110,53 @@ require_root() {
 have_tty() { { : < /dev/tty; } 2>/dev/null; }
 
 confirm() {
+    have_tty || { err "Confirmation requires a terminal. Use ssh -t."; return 1; }
     local prompt="$1" def="${2:-y}" ans
     local hint="Y/n"; [ "$def" = "n" ] && hint="y/N"
-    read -r -p "$(echo -e "${_c_info}?${_c_off} ${prompt} ${_c_dim}(${hint})${_c_off}: ")" ans < /dev/tty
-    ans="${ans:-$def}"
-    case "${ans,,}" in y|yes|d|да) return 0 ;; *) return 1 ;; esac
+    while true; do
+        read -r -p "? $prompt ($hint): " ans < /dev/tty || return 1
+        ans="${ans:-$def}"
+        case "${ans,,}" in
+            y|yes|d|да) return 0 ;;
+            n|no|нет) return 1 ;;
+            *) warn "Enter y for yes or n for no." ;;
+        esac
+    done
 }
 
 read_value() {
     local prompt="$1" def="${2:-}" out
-    read -r -p "$(echo -e "${_c_info}?${_c_off} ${prompt}${def:+ ${_c_dim}[$def]${_c_off}}: ")" out < /dev/tty
-    echo "${out:-$def}"
+    read -r -p "? $prompt${def:+ [$def]}: " out < /dev/tty || return 1
+    printf '%s\n' "${out:-$def}"
+}
+
+choose_number() {
+    local value
+    while value="$(read_value Choose 0)"; do
+        if [[ "$value" =~ ^[0-9]{1,6}$ ]] && (( 10#$value <= $1 )); then
+            echo "$((10#$value))"
+            return 0
+        fi
+        warn "Choose a number from 0 to $1."
+    done
+    return 1
 }
 
 check_service() {
     if systemctl is-active --quiet "$1"; then
         ok "service '$1' is active"
     else
-        err "service '$1' is NOT active"
+        err "$1 is not active. Check: journalctl -u $1 -n 30"
         return 1
     fi
+}
+
+run_installer() {
+    local script
+    script="$(curl -fsSL --connect-timeout 15 --max-time 120 "$1")" && [ -n "$script" ] ||
+        { err "Could not download installer from $1. Check connectivity and retry."; return 1; }
+    shift
+    bash -c "$script" "$@"
 }
 
 server_ip() {

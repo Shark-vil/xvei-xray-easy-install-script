@@ -67,7 +67,7 @@ xray_activate_config() {
     if [ -e "$rollback/config.json" ] || [ -L "$rollback/config.json" ]; then
         mv -fT -- "$rollback/config.json" "$XRAY_CONFIG" ||
             { err "rollback failed; previous config saved at $rollback/config.json"; return 1; }
-        xray_restart || true
+        xray_restart && sleep 1 && check_service xray || warn "Previous config restored. Check journalctl -u xray."
     else
         rm -f -- "$XRAY_CONFIG"
     fi
@@ -75,15 +75,29 @@ xray_activate_config() {
     return 1
 }
 
+_reject_pending() {
+    if [ -f "$XVEI_STATE.previous" ]; then
+        mv -fT -- "$XVEI_STATE.previous" "$XVEI_STATE" ||
+            { err "Restore $XVEI_STATE.previous manually before retrying."; return 1; }
+    else
+        warn "No matching state snapshot. Check xvei backup list before retrying."
+    fi
+    rm -f "$XRAY_PENDING" "$XRAY_PENDING.bak"
+}
+
 apply_all() {
     require_root
     state_exists || die "not installed yet (no $XVEI_STATE); run: xvei install"
+    systemctl show -p Version --value >/dev/null 2>&1 || die "Cannot apply without systemd. Check the service manager on this server."
     py vpn-check-ports || return 1
 
     local needs; needs="$(py needs)" || return 1
     [ -n "$needs" ] && log "needs: $needs"
     if [[ " $needs " == *" xray "* ]] || [ -f "$XRAY_PENDING" ]; then
         xray_install || return 1
+        if [ ! -f "$XRAY_PENDING" ]; then
+            xray_test "$XRAY_CONFIG" || return 1
+        fi
     fi
     if [[ " $needs " == *" naive "* ]]; then
         naive_install || return 1
@@ -107,8 +121,8 @@ apply_all() {
         nginx_setup || return 1
     fi
 
-    if [[ " $needs " == *" warp "* ]]; then warp_up; else warp_down; fi
-    if [[ " $needs " == *" tor "*  ]]; then tor_up;  else tor_down;  fi
+    if [[ " $needs " == *" warp "* ]]; then warp_up; else warp_down; fi || return 1
+    if [[ " $needs " == *" tor "*  ]]; then tor_up; else tor_down; fi || return 1
     if [[ " $needs " == *" turnable "* ]]; then
         if ! turnable_install; then
             [ -x "$TURNABLE_BIN" ] || die "cannot install Turnable"
@@ -132,22 +146,26 @@ apply_all() {
         xray_installed || die "xray is not installed"
         if ! xray_test "$XRAY_PENDING"; then
             err "the changed config failed validation; $XRAY_CONFIG was not touched"
-            rm -f "$XRAY_PENDING" "$XRAY_PENDING.bak" "$hnew" "$tnew" "$nnew"
-            # the change also updated the xvei state; take that back too
-            [ -f "$XVEI_STATE.bak" ] && cp -f "$XVEI_STATE.bak" "$XVEI_STATE"
+            _reject_pending
+            rm -f "$hnew" "$tnew" "$nnew"
             return 1
         fi
         # a config xvei did not create is saved once, as it was before xvei
         # first wrote it (comments included - the rewritten one has none)
         if is_adopted && [ -f "$XRAY_CONFIG" ] && [ ! -e "$XRAY_CONFIG.xvei-orig" ]; then
-            cp -p "$XRAY_CONFIG" "$XRAY_CONFIG.xvei-orig"
+            cp -p "$XRAY_CONFIG" "$XRAY_CONFIG.xvei-orig" || return 1
             log "original config saved as $XRAY_CONFIG.xvei-orig"
         fi
         if ! xray_activate_config "$XRAY_PENDING"; then
-            rm -f "$XRAY_PENDING" "$XRAY_PENDING.bak" "$hnew" "$tnew" "$nnew"
+            _reject_pending
+            rm -f "$hnew" "$tnew" "$nnew"
             return 1
         fi
-        rm -f "$XRAY_PENDING.bak"
+        rm -f "$XRAY_PENDING.bak" "$XVEI_STATE.previous" "$XVEI_STATE.previous.bak"
+    fi
+
+    if [[ " $needs " == *" xray "* ]] && ! systemctl is-active --quiet xray.service; then
+        xray_restart && sleep 1 && check_service xray || return 1
     fi
 
     # 3. External services run from their own configs
@@ -158,17 +176,24 @@ apply_all() {
     else naive_down || service_rc=1; fi
     rm -f "$hnew" "$tnew" "$nnew"
 
-    # 4. nginx only matters while xvei has a TLS inbound
-    case " $needs " in
-        *" cert "*) systemctl reload nginx 2>/dev/null || true ;;
-        *) nginx_teardown ;;
-    esac
+    # nginx_setup already validated and restarted nginx.
+    if [[ " $needs " != *" cert "* ]]; then nginx_teardown || return 1; fi
 
     # 5. server IP for the client links (REALITY / no domain)
-    py set-meta --server-ip "$(server_ip)" >/dev/null 2>&1 || true
+    local ip rc=0
+    ip="$(state_get server_ip)" || return 1
+    if [ -z "$ip" ]; then
+        ip="$(server_ip)"
+        if [ -n "$ip" ]; then
+            py set-meta --server-ip "$ip" >/dev/null || rc=$?
+            [ "$rc" = 0 ] || [ "$rc" = 2 ] || return 1
+        else
+            warn "No server address detected. Set it with xvei set-meta --server-ip ADDRESS."
+        fi
+    fi
 
     [ "$service_rc" -eq 0 ] || return 1
     xdns_apply || return 1
     vaydns_apply || return 1
-    ok "applied. Xray config: $XRAY_CONFIG"
+    ok "Settings applied"
 }

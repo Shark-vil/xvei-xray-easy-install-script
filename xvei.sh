@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# xvei - a simple Xray server setup manager.
+# XVEI.
 # Repo: https://github.com/Shark-vil/xvei-xray-easy-install-script
 
 # No `set -e`: this is an interactive tool and many helpers legitimately return
@@ -32,15 +32,24 @@ xvei_remote_sha() {
 
 # Download the tree into $INSTALL_DIR and record its commit in .commit, which
 # `xvei check-updates` compares against the branch head.
-xvei_fetch_tree() {
-    local sha; sha="$(xvei_remote_sha)"
-    mkdir -p "$INSTALL_DIR"
-    curl -fsSL "https://github.com/$REPO_SLUG/archive/${sha:-refs/heads/$REPO_BRANCH}.tar.gz" \
-        | tar -xz -C "$INSTALL_DIR" --strip-components=1 || return 1
-    if [ -n "$sha" ]; then echo "$sha" > "$INSTALL_DIR/.commit"; else rm -f "$INSTALL_DIR/.commit"; fi
-    ln -sf "$INSTALL_DIR/xvei.sh" /usr/local/bin/xvei
-    chmod +x "$INSTALL_DIR/xvei.sh"
-}
+xvei_fetch_tree() (
+    local sha stage file
+    if [ -e "$INSTALL_DIR/.git" ] || [ -L "$INSTALL_DIR" ]; then
+        echo "Refusing to overwrite checkout or symlink: $INSTALL_DIR" >&2
+        return 1
+    fi
+    sha="$(xvei_remote_sha)"
+    stage="$(mktemp -d)" || return 1
+    trap 'rm -rf -- "$stage"' EXIT
+    curl -fsSL --connect-timeout 15 --max-time 180 "https://github.com/$REPO_SLUG/archive/${sha:-refs/heads/$REPO_BRANCH}.tar.gz" \
+        | tar -xz -C "$stage" --strip-components=1 || return 1
+    [ -s "$stage/lib/common.sh" ] && [ -s "$stage/pyengine/__main__.py" ] || return 1
+    for file in "$stage/xvei.sh" "$stage"/lib/*.sh; do bash -n "$file" || return 1; done
+    chmod +x "$stage/xvei.sh" && mkdir -p "$INSTALL_DIR" &&
+        cp -R "$stage/." "$INSTALL_DIR/" || return 1
+    if [ -n "$sha" ]; then echo "$sha" > "$INSTALL_DIR/.commit"; else rm -f "$INSTALL_DIR/.commit"; fi || return 1
+    ln -sfnT "$INSTALL_DIR/xvei.sh" /usr/local/bin/xvei
+)
 
 # --- bootstrap: fetch the modular tree when run via curl|bash ----------
 bootstrap() {
@@ -60,7 +69,7 @@ fi
 # shellcheck source=lib/common.sh
 for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vaydns vpn tunnels update apply uninstall menu; do
     # shellcheck disable=SC1090
-    source "$XVEI_ROOT/lib/$m.sh"
+    source "$XVEI_ROOT/lib/$m.sh" || { echo "Cannot load lib/$m.sh. Restore the XVEI installation." >&2; exit 1; }
 done
 
 # --- high level flows ------------------------------------------------
@@ -74,31 +83,32 @@ wizard_install() (
             return
         fi
     fi
+    have_tty || die "Setup requires a terminal. Use ssh -t or run xvei init for unattended setup."
     os_check_supported
     # bootstrap already links it; a run from a git clone needs it too
     [ -e /usr/local/bin/xvei ] || ln -sf "$XVEI_ROOT/xvei.sh" /usr/local/bin/xvei
-    ensure_core_deps
-    py init >/dev/null 2>&1 || true
-    local plan ip rc=0 vpn_rc=0
+    ensure_core_deps || return 1
+    local plan ip rc=0 result=0
     plan="$(mktemp)" || return 1
     trap 'rm -f -- "$plan"' EXIT
-    ip="$(server_ip)"
+    ip="$(py state-get server_ip)" || return 1
+    [ -n "$ip" ] || ip="$(server_ip)"
     py wizard --vpn-plan "$plan" --server-ip "$ip" || rc=$?
     case "$rc" in
-        0) py set-meta --server-ip "$ip" >/dev/null || true
-           apply_all || return 1 ;;
+        0) apply_all || return 1 ;;
+        2) return 0 ;;
         4) : ;; # Only standalone VPNs selected.
         *) return "$rc" ;;
     esac
     if [ -s "$plan" ]; then
-        py vpn-install-plan "$plan" || vpn_rc=$?
+        py vpn-install-plan "$plan" || result=$?
     fi
-    menu_status
-    py show-links
+    menu_status || result=1
+    py show-links || return 1
     echo
     ui_dim "Full client config with routing rules: xvei client-config <tag>"
     ui_dim "Manage everything later: xvei"
-    return "$vpn_rc"
+    return "$result"
 )
 
 self_update() {
@@ -112,6 +122,8 @@ self_update() {
 }
 
 _apply_after() {
+    require_root
+    [ ! -f "$XRAY_PENDING" ] || die "Review xvei show-config $XRAY_PENDING and run xvei apply before another change."
     # run a py mutation (it stages the changed config.json), then apply_all
     # iff something changed.
     # The engine opens /dev/tty itself for any prompts it needs.
@@ -121,14 +133,21 @@ _apply_after() {
         0) apply_all ;;
         3) xdns_apply ;;
         5) vaydns_apply_change ;;
-        2) log "no change" ;;
+        2) return 0 ;;
         *) exit "$rc" ;;
     esac
 }
 
 print_help() {
     cat <<'EOF'
-xvei - a simple Xray server setup manager
+xvei - manage connections and services
+
+Start here
+  New server: xvei install       Existing server: xvei status
+  Client links: xvei links       Service checks: xvei monitor
+  Automation: xvei init          Command details: xvei add-inbound --help
+
+Setup and management
 
   xvei                     open the interactive menu (or offer to install)
   xvei install             guided first-time setup
@@ -217,18 +236,36 @@ EOF
 
 # --- dispatch --------------------------------------------------------
 cmd="${1:-}"; shift || true
+# A successful argparse help exit must never trigger apply or a service action.
+for arg in "$@"; do
+    case "$arg" in
+        --) break ;;
+        -h|--help)
+            case "$cmd" in
+                add-inbound|remove-inbound|inbound-mode|client|vpn|tunnel|add-outbound|remove-outbound|rule|template|site|set-meta|client-config)
+                    py "$cmd" "$@" ;;
+                *) print_help ;;
+            esac
+            exit $? ;;
+    esac
+done
 case "$cmd" in
     ""|edit|menu)        main_menu ;;
-    install)             wizard_install ;;
+    install)             [ "$#" = 0 ] || die "Usage: xvei install (interactive). See xvei help."
+                         wizard_install ;;
     init)                require_root
+                         [ "$#" = 0 ] || die "Usage: xvei init"
                          os_check_supported
                          ensure_core_deps || exit 1
                          if ! state_exists && xray_installed && [ -f "$XRAY_CONFIG" ]; then
                              adopt_preflight
                              adopt_existing
-                         elif ! state_exists; then py init; fi ;;
-    apply)               apply_all ;;
-    repair)              xray_repair ;;
+                         elif ! state_exists; then py init
+                         else py state-get version >/dev/null; fi ;;
+    apply)               [ "$#" = 0 ] || die "Usage: xvei apply"
+                         apply_all ;;
+    repair)              [ "$#" = 0 ] || die "Usage: xvei repair"
+                         xray_repair ;;
     add-inbound)         _apply_after add-inbound "$@" ;;
     remove-inbound)      _apply_after remove-inbound "$@" ;;
     inbound-mode)        _apply_after inbound-mode "$@" ;;
@@ -244,7 +281,9 @@ case "$cmd" in
     client)              require_root
                          if [ "${1:-}" = list ] || [ "${1:-}" = link ]; then py client "$@"
                          else _apply_after client "$@"; fi ;;
-    tunnel)              require_root; tunnel_command "$@" ;;
+    tunnel)              require_root
+                         [ "${1:-}" != remove-all ] || die "use xvei remove --all"
+                         tunnel_command "$@" ;;
     _tunnel-install)     require_root; tunnel_install "$1" ;;
     vpn)                 require_root
                          [ "${1:-}" != remove-all ] || die "use xvei remove --all"
@@ -263,8 +302,8 @@ case "$cmd" in
                              *)       die "usage: xvei vaydns [status|profile]" ;;
                          esac ;;
     qr)                  [ -n "${1:-}" ] || die "usage: xvei qr <tag> [client]"
-                         picked="$(py link "$1" ${2:+--client "$2"} --label)" || exit 1
-                         qr_show "${picked%%$'\t'*}" "${picked#*$'\t'}" ;;
+                         qr_link="$(py link "$1" ${2:+--client "$2"} --label)" || exit 1
+                         qr_show "${qr_link%%$'\t'*}" "${qr_link#*$'\t'}" ;;
     client-config)       [ -n "${1:-}" ] || die "usage: xvei client-config <tag>"
                          py client-config "$@" ;;
     status)              menu_status ;;
@@ -287,7 +326,8 @@ case "$cmd" in
                          esac ;;
     geo)                 geo_command "$@" ;;
     monitor)             require_root; py monitor "$@" ;;
-    self-update)         self_update ;;
+    self-update)         [ "$#" = 0 ] || die "Usage: xvei self-update"
+                         self_update ;;
     backup)              require_root
                          case "${1:-list}" in
                              list)    py backup-list "${2:-1}" ;;
@@ -302,7 +342,7 @@ case "$cmd" in
     remove|uninstall)    xvei_remove "$@" ;;
     _renew-hook)         require_root; cert_renew_hook_run ;;
     _vpn-certificate)    require_root; vpn_certificate "$1" "$2" ;;
-    _vpn-prepare)        require_root; _docker_install && systemctl start docker ;;
+    _vpn-prepare)        require_root; _docker_install && systemctl start docker && check_service docker ;;
     help|-h|--help)      print_help ;;
-    *)                   err "unknown command: $cmd"; print_help; exit 1 ;;
+    *)                   die "Unknown command: $cmd. Run xvei help for available commands." ;;
 esac

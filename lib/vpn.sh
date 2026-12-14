@@ -47,7 +47,7 @@ menu_vpn() {
     ui_opt 2 "WireGuard over WSS"
     ui_opt 3 "WireGuard (UDP)"
     ui_back
-    case "$(read_value Choose 0)" in
+    case "$(choose_number 3)" in
         1) kind=amneziawg ;;
         2) kind=wireguard-wss ;;
         3) kind=wireguard ;;
@@ -63,21 +63,21 @@ menu_vpn() {
     ui_opt 7 "Disable" "stop this VPN and remove its clients"
     ui_opt 8 "VPN egress" "direct / Xray SOCKS5 / WARP / Tor"
     ui_back
-    action="$(read_value Choose 0)"
+    action="$(choose_number 8)"
     case "$action" in
         1) py vpn enable "$kind" ;;
-        2) value="$(read_value 'New public port')"; [ -z "$value" ] || py vpn port "$kind" "$value" ;;
-        3|4) value="$(read_value 'Client name')"
+        2) value="$(read_value 'New public port (1-65535, e.g. 51820)')"; [ -z "$value" ] || py vpn port "$kind" "$value" ;;
+        3|4) value="$(read_value 'Client name (e.g. phone, Enter cancels)')"
             [ -n "$value" ] || return 0
             if [ "$action" = 3 ]; then py vpn add-client "$kind" "$value"
-            else py vpn revoke-client "$kind" "$value"; fi ;;
+            else confirm "Revoke access for $value on $kind?" n && py vpn revoke-client "$kind" "$value"; fi ;;
         5) py vpn list "$kind" ;;
         6) py show-links --tag "$kind" ;;
         7) confirm "Disable $kind and revoke all its clients?" n && py vpn disable "$kind" ;;
         8) value="$(read_value 'Egress (direct/xray/warp/tor)')"
             [ -n "$value" ] || return 0
             if [ "$value" = xray ]; then
-                local socks_port; socks_port="$(read_value 'Local Xray SOCKS5 port' 10808)"
+                local socks_port; socks_port="$(read_value 'Local Xray SOCKS5 port' 10808)" || return 1
                 py vpn route "$kind" xray --socks-port "$socks_port"
             else
                 py vpn route "$kind" "$value"

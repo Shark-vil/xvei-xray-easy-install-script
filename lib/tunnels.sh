@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 
 tunnel_install() (
-    local kind="$1" repo asset bin arch="$(uname -m)" release version digest tmp member
+    local kind="$1" repo asset bin arch release version digest tmp member
+    arch="$(uname -m)" || return 1
     case "$kind" in
         trusttunnel)
             repo="TrustTunnel/TrustTunnel"

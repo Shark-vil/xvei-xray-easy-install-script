@@ -100,7 +100,26 @@ def load(path: str | None = None) -> dict:
     if not os.path.exists(path):
         return blank_state()
     with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
+        return parse(fh.read(), path)
+
+
+def parse(text: str, path: str) -> dict:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        util.die(f"{path}: {e}. Restore a valid state file before retrying.")
+    if not isinstance(data, dict) or type(data.get("version", 0)) is not int:
+        util.die(f"{path}: invalid state. Restore a valid state file.")
+    if data.get("version", 0) > STATE_VERSION:
+        util.die(f"{path}: newer state version. Update XVEI first.")
+    if "adopted" in data and not isinstance(data["adopted"], bool):
+        util.die(f"{path}: invalid ownership flag. Restore a valid state file.")
+    if data.get("version") == STATE_VERSION:
+        for key in ("owned", "site", "cert"):
+            if not isinstance(data.get(key, {}), dict):
+                util.die(f"{path}: invalid {key} settings. Restore a valid state file.")
+        if not isinstance(data.get("owned", {}).get("inbounds", {}), dict):
+            util.die(f"{path}: invalid inbound ownership. Restore a valid state file.")
     return _migrate(data)
 
 
@@ -108,6 +127,27 @@ def save(data: dict, path: str | None = None) -> None:
     path = path or state_path()
     data["version"] = STATE_VERSION
     util.write_json(path, data, mode=0o600)
+
+
+def stage(data: dict, cfg: dict | str) -> None:
+    """Keep the original state across certificate updates until activation."""
+    pending = xc.pending_path()
+    if os.path.exists(pending):
+        util.die(f"Unapplied config: {pending}. Review with xvei show-config {pending}, then run xvei apply.")
+    path = state_path()
+    previous = load()
+    if isinstance(cfg, str):
+        util.atomic_write(pending, cfg, mode=0o600)
+    else:
+        xc.save_pending(cfg)
+    try:
+        if os.path.exists(pending):
+            util.write_json(path + ".previous", previous, mode=0o600)
+        save(data)
+    except BaseException:
+        if os.path.exists(pending):
+            os.unlink(pending)
+        raise
 
 
 def _from_v3(old: dict) -> dict:

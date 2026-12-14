@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,7 +59,7 @@ def header(title: str, stream=None) -> None:
     """A section title: a blank line, then `── Title ─────`."""
     stream = stream or sys.stdout
     r = SYM["rule"]
-    line = f"{r}{r} {title} " + r * max(3, 60 - len(title) - 4)
+    line = f"{r}{r} {title} " + r * max(0, min(60, shutil.get_terminal_size().columns) - len(title) - 4)
     print(f"\n{paint(line, BOLD, CYAN, stream=stream)}", file=stream)
 
 
@@ -128,14 +129,13 @@ def atomic_write(path: str, data: str, mode: int = 0o644) -> None:
     d = os.path.dirname(path) or "."
     os.makedirs(d, exist_ok=True)
     if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                prev = fh.read()
-            with open(path + ".bak", "w", encoding="utf-8") as fh:
-                fh.write(prev)
-        except OSError:
-            pass
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=".xvei.", suffix=".tmp")
+        with open(path, encoding="utf-8") as fh:
+            _replace(path + ".bak", fh.read(), mode)
+    _replace(path, data, mode)
+
+
+def _replace(path, data, mode):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".xvei.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(data)
@@ -154,13 +154,15 @@ def prompt(text: str, default: str | None = None, *, show_default: bool = True) 
     """Read a line from the controlling terminal even when stdin is a pipe."""
     suffix = paint(f" [{default}]", DIM, stream=sys.stderr) if default and show_default else ""
     try:
-        with open("/dev/tty", "r+", encoding="utf-8") as tty:
-            tty.write(f"{C_INFO}?{C_RESET} {text}{suffix}: ")
-            tty.flush()
-            line = tty.readline()
+        tty = open("/dev/tty", encoding="utf-8")
     except OSError:
-        line = input(f"? {text}{suffix}: ")
-    line = (line or "").strip()
+        die(f"Input required: {text}. Use an interactive terminal (ssh -t) or supply CLI arguments.")
+    with tty:
+        print(f"{C_INFO}?{C_RESET} {text}{suffix}: ", end="", file=sys.stderr, flush=True)
+        line = tty.readline()
+    if not line:
+        die("Input closed. Cancelled.")
+    line = line.strip()
     if not line and default is not None:
         return default
     return line
@@ -169,7 +171,7 @@ def prompt(text: str, default: str | None = None, *, show_default: bool = True) 
 def port(text: str, default: int | str, value=None) -> int:
     while True:
         raw = str(value) if value is not None else prompt(text, str(default))
-        if raw.isascii() and raw.isdecimal() and 1 <= int(raw) <= 65535:
+        if raw.isascii() and raw.isdecimal() and len(raw) <= 5 and 1 <= int(raw) <= 65535:
             return int(raw)
         if value is not None:
             die("port must be a number in 1–65535")
@@ -178,9 +180,13 @@ def port(text: str, default: int | str, value=None) -> int:
 
 def confirm(text: str, default_yes: bool = True) -> bool:
     d = "Y/n" if default_yes else "y/N"
-    ans = prompt(f"{text} {paint(f'({d})', DIM, stream=sys.stderr)}",
-                 "y" if default_yes else "n", show_default=False).lower()
-    return ans in ("y", "yes", "d", "да")
+    while True:
+        ans = prompt(f"{text} ({d})", "y" if default_yes else "n", show_default=False).lower()
+        if ans in ("y", "yes", "d", "да"):
+            return True
+        if ans in ("n", "no", "нет"):
+            return False
+        warn("Enter y for yes or n for no.")
 
 
 def choose(text: str, options: list[tuple[str, str]], default: str | None = None) -> str:
@@ -188,8 +194,12 @@ def choose(text: str, options: list[tuple[str, str]], default: str | None = None
     option is always listed last as 0, the others are numbered from 1."""
     back = [o for o in options if o[0] == "back"]
     items = [o for o in options if o[0] != "back"]
-    if back and default == "back":
+    if back and default in (None, "back"):
         default = "0"
+    for index, (value, _) in enumerate(items, 1):
+        if default == value:
+            default = str(index)
+            break
     w = len(str(len(items)))
     sys.stdout.flush()  # whatever the menu printed above goes first
     while True:
@@ -202,7 +212,7 @@ def choose(text: str, options: list[tuple[str, str]], default: str | None = None
         raw = prompt("Choose", default)
         if back and raw == "0":
             return "back"
-        if raw.isdigit() and 1 <= int(raw) <= len(items):
+        if raw.isascii() and raw.isdecimal() and len(raw) <= 5 and 1 <= int(raw) <= len(items):
             return items[int(raw) - 1][0]
         for val, _label in options:
             if raw == val:
