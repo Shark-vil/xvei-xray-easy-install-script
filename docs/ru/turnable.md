@@ -1,98 +1,23 @@
 # Turnable
 
-[Turnable](https://github.com/TheAirBlow/Turnable) — экспериментальный тип подключения. Доступность и скорость могут
-меняться. Публичный IP VPS виден участникам сетевого обмена.
-
-## На сервере
-
-Подготовьте ссылку на публичный звонок и откройте `56000/udp` в файрволе VPS
-и в панели хостинга. В мастере или меню **Inbounds** выберите **Turnable**.
-Для установки из командной строки замените `CALL_ID` на ID из вашей ссылки.
+Экспериментальный режим. Нужны ссылка на публичный звонок и доступный `56000/udp`. Публичный IP VPS виден участникам сетевого обмена.
 
 ```bash
-xvei add-inbound turnable --port 56000 --mode native \
-  --dest 'https://vk.com/call/join/CALL_ID'
+xvei add-inbound turnable --mode native --dest 'https://vk.com/call/join/CALL_ID'
 xvei links turnable
 ```
 
-Для маршрутизации через основной Xray укажите `--mode xray`. Чтобы сменить
-режим у существующего подключения, выполните `xvei inbound-mode turnable xray`
-или `xvei inbound-mode turnable native`, затем снова возьмите данные
-подключения из `xvei links turnable`.
+Запустите выведенную команду в [клиенте Turnable](https://github.com/TheAirBlow/Turnable/releases/latest). Для `mpath` нужна версия 0.7.0+. В режиме `native` используйте SOCKS5 `127.0.0.1:1080` (TCP). В режиме `xray` импортируйте выведенную ссылку VLESS. Логи: `journalctl -u turnable -n 50`.
 
-## На клиентском устройстве
+## Бот
 
-1. Установите [клиент Turnable](https://github.com/TheAirBlow/Turnable/releases/latest).
-   Для ссылок с транспортом `mpath` нужна версия 0.7.0 или новее.
-2. Скопируйте и запустите команду, которую напечатал `xvei links turnable`.
-   Оставьте Turnable запущенным. Команда выглядит так:
-
-    ```bash
-    turnable client -l 127.0.0.1:1080 'turnable://...'
-    ```
-
-3. Завершите настройку для выбранного режима:
-
-    | Режим | Что сделать |
-    |---|---|
-    | `native` | Укажите в приложении SOCKS5 `127.0.0.1:1080`. Этот режим поддерживает TCP CONNECT. |
-    | `xray` | Импортируйте вторую ссылку `vless://` из `xvei links turnable` в клиент VLESS. Она указывает на локальный клиент Turnable. |
-
-Если Turnable выводит локальный адрес для капчи, откройте его в браузере
-на клиентском устройстве и завершите проверку.
-
-## Бот VK (опционально)
-
-### Настройка
-
-**В VK** включите сообщения сообщества и Bots Long Poll API. Укажите версию `5.199`, включите событие `message_new` и создайте ключ сообщества с доступом к сообщениям и документам.
-
-**На сервере** создайте файл настроек.
+Для Bot Long Poll нужны API 5.199, событие `message_new` и ключ сообщества с доступом к сообщениям и документам.
 
 ```bash
-sudo xvei turnable-vk init
+xvei turnable-vk init
 sudoedit /etc/turnable/vk-bot.json
+xvei turnable-vk enable
+xvei turnable-vk status
 ```
 
-Пример файла. Подставьте ID сообщества, ID владельца, ключ и пароль архива.
-
-```json
-{
-  "group_id": 123456789,
-  "user_id": 987654321,
-  "token": "КЛЮЧ_СООБЩЕСТВА",
-  "zip_password": "ПАРОЛЬ_АРХИВА"
-}
-```
-
-```bash
-sudo xvei turnable-vk enable   # Включить или перечитать настройки
-sudo xvei turnable-vk status   # Проверить статус
-sudo xvei turnable-vk disable  # Выключить бота
-```
-
-### Команды в VK
-
-Пишите в личные сообщения сообщества с аккаунта `user_id`.
-
-| Сообщение | Действие | Ответ |
-| --- | --- | --- |
-| `start` | Запустить Turnable | `✓` |
-| `stop` | Остановить Turnable и отключить автозапуск | `✓` |
-| `https://vk.com/call/join/…` | Сменить звонок | `config.zip` |
-
-При ошибке бот отвечает `×`. После `stop` новая ссылка обновляет конфиг. Для запуска снова отправьте `start`.
-
-Распакуйте `config.zip` архиватором с поддержкой ZIP AES и запустите клиент из папки с `config.json`.
-
-```bash
-turnable client -l 127.0.0.1:1080 config.json
-```
-
-## Обновление и логи
-
-`xvei apply` проверяет последний стабильный релиз и сверяет SHA-256
-загруженного файла. Также можно воспользоваться `xvei check-updates`.
-После обновления сервера возьмите новую команду подключения из
-`xvei links turnable`. Серверные логи доступны через
-`journalctl -u turnable -n 50`.
+Заполните `group_id`, `user_id`, `token` и `zip_password`. Аккаунт `user_id` может отправить боту `start`, `stop` или ссылку на звонок. Новая ссылка возвращает `config.zip`. После распаковки архива с ZIP AES запустите `turnable client -l 127.0.0.1:1080 config.json`.

@@ -26,7 +26,7 @@ XVEI настраивает серверную часть на Linux VPS. На �
 | [`vaydns`](#vaydns) | Публичный IPv4, делегированный поддомен, работающий SSH | `53/udp` | `vaydns` |
 | [`socks-local`](#authenticated-proxies) | SSH для доступа с другого компьютера | Свободный TCP от `1080`, только loopback | `socks_local` |
 | [`https-proxy`](#authenticated-proxies) | Домен и сертификат Let's Encrypt | Свободный TCP от `8443` | `https_proxy` |
-| [`masque`](#masque) | Домен, сертификат Let's Encrypt, Xray с MASQUE | Свободный TCP от `8443` | `masque` |
+| [`masque`](#authenticated-proxies) | Домен, сертификат Let's Encrypt, Xray с MASQUE | Свободный TCP от `8443` | `masque` |
 
 Для первого подключения без домена подойдёт **VLESS XHTTP + REALITY**.
 Если вы хотите разместить на своём домене [сайт](site.md),
@@ -56,71 +56,28 @@ XVEI настраивает серверную часть на Linux VPS. На �
 
 ## DNSTT / VayDNS { #vaydns }
 
-В зоне `example.org` создайте A-запись `ns1` на публичный IPv4 VPS
-(в Cloudflare включите **DNS only**) и NS-запись `dns` на `ns1.example.org`.
-Разрешите входящий UDP 53 в файрволе VPS и в группе безопасности провайдера.
-XVEI проверит доступность локального SSH, DNS-ответ службы и делегирование.
-Если XDNS или другая служба занимает нужный UDP 53, освободите его или
-используйте другой сервер. Для установки нужны Linux x86_64/arm64 и systemd 247+.
+Нужны работающий SSH на VPS, Linux x86_64 или arm64, systemd 247+ и свободный `53/udp`. Используйте [записи A и NS](#xdns) из примера ниже.
 
 ```bash
-xvei add-inbound vaydns --tunnel-domain dns.example.org --nameserver ns1.example.org --public-ip 203.0.113.25
+xvei add-inbound vaydns --tunnel-domain dns.example.org --nameserver ns1.example.org --public-ip "$VPS_IPV4"
 xvei vaydns profile
 xvei vaydns status
 ```
 
-В клиенте выберите режим из вывода `profile`, введите домен и публичный ключ.
-В качестве бэкенда выберите SSH и используйте учётные данные своего SSH-аккаунта.
-По умолчанию используется режим DNSTT и локальный SSH на `127.0.0.1:22`.
-Для VayDNS укажите `--dns-mode vaydns`, для нестандартного SSH — `--ssh-port`.
-За NAT XVEI определит адрес интерфейса автоматически, если выбор однозначен.
-Если у ВМ несколько адресов, укажите нужный IPv4 через `--listen`.
-XVEI сохраняет ключ между перезапусками. Удаление службы удаляет её ключ.
-[VayDNS](https://github.com/net2share/vaydns#readme) · [Настройки клиента Throne](https://throneproj.github.io/advanced/dns_tunnels/)
+В клиенте используйте режим и публичный ключ из `profile`, бэкенд SSH и свой SSH-аккаунт. По умолчанию используется DNSTT и локальный SSH на порту 22. При необходимости задайте `--dns-mode vaydns`, `--ssh-port` или `--listen`. [Параметры клиента](https://throneproj.github.io/ru/advanced/dns_tunnels/)
 
-## SOCKS5 и HTTPS-прокси { #authenticated-proxies }
+## SOCKS5, HTTPS и MASQUE { #authenticated-proxies }
 
 ```bash
 xvei add-inbound socks-local
 xvei links socks_local
 xvei add-inbound https-proxy --domain proxy.example.org
 xvei links https_proxy
-```
-
-XVEI создаёт логин и случайный пароль. SOCKS5 слушает `127.0.0.1` VPS.
-Чтобы использовать его с другого компьютера, пробросьте порт через SSH, например
-`ssh -N -L 1080:127.0.0.1:1080 user@server`. Если XVEI выбрал другой порт,
-используйте его справа от `127.0.0.1:`. Для HTTPS нужен подходящий домен
-с A-записью на VPS и доступный TCP 80, если сертификат ещё предстоит выпустить.
-Оба режима передают TCP. Чтобы задать порт вручную, используйте `--port`.
-
-## MASQUE { #masque }
-
-```bash
 xvei add-inbound masque --domain proxy.example.org
 xvei client-config masque > masque.json
 ```
 
-Этот вариант использует CONNECT-IP по HTTP/2. Домен должен вести на VPS,
-клиент должен поддерживать MASQUE CONNECT-IP с HTTP Basic и HTTP/2.
-Параметры доступа и локальный SOCKS5 для Xray входят в `masque.json`.
-Порт TCP может совпадать с портом Hysteria2 на UDP. Для двух TCP-служб
-на одном адресе нужны разные порты. Конфигурация проверена с Xray 26.11.9.
-[Протокол и аутентификация](https://xtls.github.io/en/config/inbounds/masque.html)
-· [Транспорт и ALPN](https://xtls.github.io/en/config/transports/masque.html)
-
-## Другие профили Throne
-
-| Профиль | Что нужно на сервере |
-|---|---|
-| «Автовыбор», «Цепочка прокси», «Доп. ядро» | Настраиваются в клиенте. Автовыбор и цепочка используют уже существующие подключения. [Throne](https://throneproj.github.io/advanced/) |
-| «Напрямую» | Сервер не требуется. Xray также поддерживает исходящий `freedom` для прямой маршрутизации. [Xray](https://xtls.github.io/en/config/outbounds/freedom.html) |
-| SSH | Существующий SSH-сервер. Панель использует его для управления, DNSTT/VayDNS может использовать его как бэкенд. |
-| Пользовательские профили Xray | В панели доступны редактор конфигурации Xray и добавление исходящего объекта из JSON. |
-| TUIC, AnyTLS, ShadowTLS, пользовательские профили sing-box | Управляемая установка в XVEI пока отсутствует. TUIC слушает UDP, AnyTLS и ShadowTLS — TCP. ShadowTLS требует совместимой прокси-службы за TLS-транспортом. [sing-box](https://sing-box.sagernet.org/en/docs/configuration/inbound/) |
-| TrustTunnel, Mieru, Snell | Нужен отдельный совместимый сервер. Установщики XVEI для них пока отсутствуют. [TrustTunnel](https://github.com/TrustTunnel/TrustTunnel) · [Mieru](https://github.com/enfein/mieru/blob/main/docs/server-install.md) · [Snell](https://kb.nssurge.com/surge-knowledge-base/release-notes/snell) |
-| OpenVPN, OpenConnect, Tailscale | Нужны самостоятельные VPN-службы и настройки маршрутов. Управляемая установка в XVEI пока отсутствует. [OpenVPN](https://openvpn.net/community-docs/) · [ocserv](https://openconnect.gitlab.io/ocserv-web/) · [Tailscale Exit Node](https://tailscale.com/docs/features/exit-nodes/configure) |
-| MasterDNS | Нужен MasterDnsVPN или StormDNS. Управляемая установка в XVEI пока отсутствует. Если серверу нужен тот же адрес UDP 53, возникнет конфликт с XDNS и DNSTT/VayDNS. [Throne](https://throneproj.github.io/advanced/dns_tunnels/#masterdns) |
+SOCKS5 слушает только `127.0.0.1` VPS. Для HTTPS и MASQUE нужны домен и доверенный сертификат. MASQUE использует CONNECT-IP по HTTP/2 и требует Xray 26.10.31 или новее. Если TCP-порт нужно задать явно, используйте `--port`.
 
 ## VLESS
 
@@ -310,55 +267,26 @@ Caddy используйте `xvei check-updates`, для логов — `journa
 
 ## VLESS XDNS { #xdns }
 
-На том же VPS можно запустить отдельный контейнер `xvei-xdns`.
-Для него нужен внешний `53/udp` и делегированный поддомен. Например,
-для туннеля `t.example.com` добавьте в зоне `example.com`:
+Для DNS-туннеля нужен свободный `53/udp` на VPS и в панели хостинга. Для `dns.example.org` добавьте в зоне `example.org`:
 
-| Запись | Имя | Значение |
+| Тип | Имя | Значение |
 |---|---|---|
-| A | `xdns-ns.example.com` | Публичный IPv4 VPS |
-| NS | `t.example.com` | `xdns-ns.example.com` |
-
-В Cloudflare у записи A выберите **DNS only**. Откройте `53/udp`
-в панели хостинга. Docker публикует порт своими правилами.
+| A | `ns1` | Публичный IPv4 VPS (DNS only) |
+| NS | `dns` | `ns1.example.org` |
 
 ```bash
-read -r -p 'Публичный IPv4 VPS: ' VPS_IPV4
-xvei add-inbound vless-xdns --tunnel-domain t.example.com --public-ip "$VPS_IPV4"
+xvei add-inbound vless-xdns --tunnel-domain dns.example.org --nameserver ns1.example.org --public-ip "$VPS_IPV4"
 xvei xdns status
+xvei links xdns
 ```
 
-Если VPS за NAT, передайте локальный IPv4 через `--listen` и
-перенаправьте UDP 53 на этот адрес. Укажите `--nameserver`, если запись
-NS ссылается на другое имя. В профиле по умолчанию указаны
-`77.88.8.8` и `77.88.8.1`. Для своего списка повторите `--resolver` с
-нужными IPv4.
-
-Для запуска нужен стабильный релиз Xray с исправлением
-[ded8443](https://github.com/XTLS/Xray-core/commit/ded8443).
-Если совместимый релиз не найден, XVEI сохранит настройки. После выхода
-релиза выполните `xvei apply` и снова проверьте `xvei xdns status`.
-
-После запуска импортируйте `xvei links xdns` в
-[Throne](https://throneproj.github.io/ru/advanced/dns_tunnels/#xdns)
-или получите QR-код командой `xvei qr xdns`. Для Xray CLI сохраните
-конфиг командой `xvei client-config xdns > xdns-client.json` в закрытом
-каталоге. Перенесите файл на клиентское устройство и запустите
-`xray run -config xdns-client.json`. Локальный SOCKS5 будет на
-`127.0.0.1:10808`.
-
-`xvei xdns status` проверяет контейнер, его локальный DNS-ответ и
-делегирование. Весь путь проверьте запросом через профиль из клиентской сети.
-Скорость и время подключения зависят от выбранного резолвера.
-Для логов используйте `docker logs xvei-xdns`, для обновления — `xvei xdns update`
-или `xvei check-updates`.
+В примерах `$VPS_IPV4` — публичный IPv4 сервера. За NAT укажите IPv4 интерфейса через `--listen` и направьте на него UDP 53. XVEI включает один DNS-туннель на сервер. Для XDNS нужен официальный релиз Xray с [исправлением ded8443](https://github.com/XTLS/Xray-core/commit/ded8443).
 
 ## Режимы работы и удаление { #service-modes }
 
 Для Hysteria 2, NaïveProxy и Turnable режим `xray` направляет трафик через
 правила основного Xray. Режим `native` подключается к адресам напрямую с
-сервера. Если выбрать только автономные сервисы, XVEI может обойтись без
-основной службы Xray.
+сервера. Для автономных сервисов основная служба Xray не требуется.
 
 ```bash
 xvei inbound-mode hy2 xray

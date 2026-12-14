@@ -85,18 +85,25 @@ lists the main Xray connections. Existing CLI commands remain supported.
 | `naive` | `naive` | `443/tcp` or a free TCP port from `8443` |
 | `turnable` | `turnable` | `56000/udp` |
 | `vless-xdns` | `xdns` | `53/udp` |
+| [`vaydns`](inbounds.md#vaydns) | `vaydns` | `53/udp` |
+| [`socks-local`](inbounds.md#authenticated-proxies) | `socks_local` | TCP from `1080`, loopback only |
+| [`https-proxy`](inbounds.md#authenticated-proxies) | `https_proxy` | TCP from `8443` |
+| [`masque`](inbounds.md#authenticated-proxies) | `masque` | TCP from `8443` |
 
 | Argument | Applies to | Effect and default |
 |---|---|---|
 | `--tag T` | All types | Sets a unique tag. Defaults to the tag in the table above. |
 | `--domain D`, `--email E` | TLS connections and NaïveProxy | Initial domain and certificate email in the same operation. An existing domain is kept; use `set-meta` for an explicit domain change. |
 | `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Selects the public port. XDNS accepts only `53`. NaïveProxy cannot use `80`, `8080` or `8081`. |
+| `--port N` | `socks-local`, `https-proxy`, `masque` | Selects the TCP port. If omitted, XVEI picks a free port. |
 | `--dest HOST[:PORT]` | `vless-tcp-reality`, `vless-xhttp-reality` | HTTPS host and name for REALITY. Suggests `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Public call link or its ID. XVEI prompts if omitted. |
 | `--method CIPHER` | `shadowsocks` | Cipher. If omitted, the chooser starts at `2022-blake3-aes-128-gcm`. |
 | `--mode xray\|native` | Hysteria 2, NaïveProxy, Turnable | `xray` uses the main Xray routing rules and is the CLI default. `native` connects directly from the VPS. |
 | `--up-mbps N`, `--down-mbps N` | `hysteria2` | Server upload and download bandwidth in Mbps. Both default to `0`; XVEI omits the bandwidth section when both values are zero. |
-| `--tunnel-domain`, `--nameserver`, `--public-ip`, `--listen`, `--resolver` | Only `vless-xdns` | See [XDNS arguments](#xdns-options) below. |
+| `--tunnel-domain`, `--nameserver`, `--public-ip`, `--listen` | `vless-xdns`, `vaydns` | [XDNS](#xdns-options) and [DNSTT/VayDNS](inbounds.md#vaydns). |
+| `--resolver` | `vless-xdns` | Resolver IPv4. Repeat for multiple addresses. |
+| `--dns-mode dnstt\|vaydns`, `--ssh-port N` | `vaydns` | Tunnel mode and local SSH port. Defaults are `dnstt` and `22`. |
 
 The Shadowsocks chooser offers `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`,
 `2022-blake3-chacha20-poly1305`, `aes-128-gcm`, `aes-256-gcm` and

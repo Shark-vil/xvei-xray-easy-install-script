@@ -72,7 +72,7 @@ Let's Encrypt не смог проверить домен, а временный
 
 - **Turnable**. Проверьте `56000/udp`, запустите команду из `xvei links turnable`
   и проверьте, что приложение настроено для выбранного режима.
-  [Подключение Turnable](turnable.md#на-клиентском-устройстве)
+  [Подключение Turnable](turnable.md)
 - **XDNS**. Выполните `xvei xdns status`. Проверьте `53/udp`, записи A и NS
   и требования к релизу Xray. [Подключение XDNS](inbounds.md#xdns)
 

@@ -23,6 +23,10 @@ serve several connection types.
 | [`naive`](#naiveproxy) | Linux amd64, domain and trusted certificate | `443/tcp` or a free TCP port from `8443` | `naive` |
 | [`turnable`](turnable.md) | Public call link | `56000/udp` | `turnable` |
 | [`vless-xdns`](#xdns) | Public IPv4 and delegated subdomain | `53/udp` | `xdns` |
+| [`vaydns`](#vaydns) | Public IPv4, delegated subdomain, local SSH | `53/udp` | `vaydns` |
+| [`socks-local`](#authenticated-proxies) | Local access or SSH forwarding | TCP from `1080`, loopback | `socks_local` |
+| [`https-proxy`](#authenticated-proxies) | Domain and trusted certificate | TCP from `8443` | `https_proxy` |
+| [`masque`](#authenticated-proxies) | Domain, trusted certificate, compatible Xray | TCP from `8443` | `masque` |
 
 For a first connection without a domain, start with **VLESS XHTTP + REALITY**.
 If you have a domain and want a [website](site.md) on it, start with **VLESS TLS**.
@@ -49,6 +53,31 @@ to `http/1.1`. XVEI includes it in the share link.
 The examples use the default tags. If you set a custom `--tag`, use it
 with `xvei links`, `xvei qr` and `xvei remove-inbound`. Treat links,
 QR codes and client configs as credentials.
+
+## DNSTT / VayDNS { #vaydns }
+
+Requires a local SSH server, Linux x86_64 or arm64, systemd 247+, and free UDP port 53. Use the [A and NS records](#xdns) below.
+
+```bash
+xvei add-inbound vaydns --tunnel-domain dns.example.org --nameserver ns1.example.org --public-ip "$VPS_IPV4"
+xvei vaydns profile
+xvei vaydns status
+```
+
+Use the mode and public key from `profile`, select the SSH backend, and enter your SSH credentials. Defaults are DNSTT and local SSH port 22. Set `--dns-mode vaydns`, `--ssh-port`, or `--listen` if needed. [Client options](https://throneproj.github.io/advanced/dns_tunnels/)
+
+## SOCKS5, HTTPS and MASQUE { #authenticated-proxies }
+
+```bash
+xvei add-inbound socks-local
+xvei links socks_local
+xvei add-inbound https-proxy --domain proxy.example.org
+xvei links https_proxy
+xvei add-inbound masque --domain proxy.example.org
+xvei client-config masque > masque.json
+```
+
+SOCKS5 listens only on VPS loopback. HTTPS and MASQUE require a domain and trusted certificate. MASQUE uses CONNECT-IP over HTTP/2 and requires Xray 26.10.31 or later. Set `--port` to choose a specific TCP port.
 
 ## VLESS
 
@@ -239,46 +268,20 @@ mode. [Turnable setup](turnable.md)
 
 ## VLESS XDNS { #xdns }
 
-XVEI can run a separate `xvei-xdns` container on the same VPS.
-It needs public `53/udp` and a delegated subdomain. For the
-`t.example.com` tunnel, add these records in the `example.com` zone:
+DNS tunneling requires UDP port 53 on the VPS and in the hosting firewall. For `dns.example.org`, add these records in the `example.org` zone:
 
-| Record | Name | Value |
+| Type | Name | Value |
 |---|---|---|
-| A | `xdns-ns.example.com` | Public IPv4 of the VPS |
-| NS | `t.example.com` | `xdns-ns.example.com` |
-
-With Cloudflare, set the A record to **DNS only**. Allow `53/udp`
-in the hosting panel. Docker publishes the port through its own rules.
+| A | `ns1` | VPS public IPv4 (DNS only) |
+| NS | `dns` | `ns1.example.org` |
 
 ```bash
-read -r -p 'Public IPv4 of the VPS: ' VPS_IPV4
-xvei add-inbound vless-xdns --tunnel-domain t.example.com --public-ip "$VPS_IPV4"
+xvei add-inbound vless-xdns --tunnel-domain dns.example.org --nameserver ns1.example.org --public-ip "$VPS_IPV4"
 xvei xdns status
+xvei links xdns
 ```
 
-Behind NAT, pass the local IPv4 with `--listen` and forward UDP port 53
-to that address. Use `--nameserver` if the NS record names another host.
-The profile defaults to `77.88.8.8` and `77.88.8.1`. Repeat
-`--resolver` with the IPv4 addresses for your own list.
-
-Startup requires a stable Xray release with
-[ded8443](https://github.com/XTLS/Xray-core/commit/ded8443).
-If XVEI finds no compatible release, it saves the settings. When a compatible
-release is available, run `xvei apply` and recheck with `xvei xdns status`.
-
-Once the service is running, import the link from `xvei links xdns` into
-[Throne](https://throneproj.github.io/advanced/dns_tunnels/#xdns)
-or generate a QR code with `xvei qr xdns`. For Xray CLI, use
-`xvei client-config xdns > xdns-client.json` in a private directory.
-Copy the file to the client device and run `xray run -config xdns-client.json`.
-The local SOCKS5 port is `127.0.0.1:10808`.
-
-`xvei xdns status` checks the container, its local DNS response and
-delegation. To verify the whole connection, send a request through the profile
-from the client network. Speed and connection time depend on the resolver.
-For logs, use `docker logs xvei-xdns`. Update with
-`xvei xdns update` or `xvei check-updates`.
+In these examples, `$VPS_IPV4` is the server's public IPv4. Behind NAT, pass the interface IPv4 with `--listen` and forward UDP 53 to it. XVEI allows one DNS tunnel per server. XDNS requires an official Xray release with [fix ded8443](https://github.com/XTLS/Xray-core/commit/ded8443).
 
 ## Routing modes and removal { #service-modes }
 

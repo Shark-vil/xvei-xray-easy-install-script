@@ -87,18 +87,25 @@ XVEI может запросить его в терминале. **Тег** — 
 | `naive` | `naive` | `443/tcp` или свободный порт от `8443/tcp` |
 | `turnable` | `turnable` | `56000/udp` |
 | `vless-xdns` | `xdns` | `53/udp` |
+| [`vaydns`](inbounds.md#vaydns) | `vaydns` | `53/udp` |
+| [`socks-local`](inbounds.md#authenticated-proxies) | `socks_local` | TCP от `1080`, только loopback |
+| [`https-proxy`](inbounds.md#authenticated-proxies) | `https_proxy` | TCP от `8443` |
+| [`masque`](inbounds.md#authenticated-proxies) | `masque` | TCP от `8443` |
 
 | Аргумент | Для каких типов | Эффект и значение по умолчанию |
 |---|---|---|
 | `--tag T` | Все | Задаёт уникальный тег. Без флага берётся тег из таблицы выше. |
 | `--domain D`, `--email E` | TLS-подключения и NaïveProxy | Первоначальный домен и e-mail сертификата в одной операции. Для явной смены существующего домена используйте `set-meta`. |
 | `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Выбирает внешний порт. Для XDNS допустим только `53`. Для NaïveProxy нельзя использовать `80`, `8080` и `8081`. |
+| `--port N` | `socks-local`, `https-proxy`, `masque` | Задаёт TCP-порт. Без флага XVEI подберёт свободный. |
 | `--dest HOST[:PORT]` | `vless-tcp-reality`, `vless-xhttp-reality` | HTTPS-узел и имя для REALITY. По умолчанию предлагается `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Ссылка на публичный звонок или его идентификатор. Если опущена, XVEI запросит её. |
 | `--method CIPHER` | `shadowsocks` | Шифр. Без флага появится список с первым вариантом `2022-blake3-aes-128-gcm`. |
 | `--mode xray\|native` | Hysteria 2, NaïveProxy, Turnable | `xray` использует маршрутизацию основного Xray и является значением по умолчанию в CLI. `native` подключается напрямую с VPS. |
 | `--up-mbps N`, `--down-mbps N` | `hysteria2` | Скорость отправки и приёма в Мбит/с в конфиге сервера. По умолчанию `0` для каждого направления. Если оба значения нулевые, секция скорости не создаётся. |
-| `--tunnel-domain`, `--nameserver`, `--public-ip`, `--listen`, `--resolver` | Только `vless-xdns` | См. [аргументы XDNS](#xdns-options) ниже. |
+| `--tunnel-domain`, `--nameserver`, `--public-ip`, `--listen` | `vless-xdns`, `vaydns` | [XDNS](#xdns-options) и [DNSTT/VayDNS](inbounds.md#vaydns). |
+| `--resolver` | `vless-xdns` | IPv4 резолвера. Можно повторить. |
+| `--dns-mode dnstt\|vaydns`, `--ssh-port N` | `vaydns` | Режим и локальный порт SSH. По умолчанию `dnstt` и `22`. |
 
 Шифры в меню Shadowsocks: `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`,
 `2022-blake3-chacha20-poly1305`, `aes-128-gcm`, `aes-256-gcm`,

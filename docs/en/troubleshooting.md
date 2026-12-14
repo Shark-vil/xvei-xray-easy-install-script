@@ -72,7 +72,7 @@ uses the port: `journalctl -u xray -n 50`, `ss -tulpn`.
 
 - **Turnable**. Check `56000/udp`, run the command from `xvei links turnable`,
   and check that your app is set up for the chosen mode.
-  [Turnable client setup](turnable.md#on-the-client-device)
+  [Turnable client setup](turnable.md)
 - **XDNS**. Run `xvei xdns status`. Check `53/udp`, the A and NS records
   and the Xray release requirement. [XDNS setup](inbounds.md#xdns)
 
