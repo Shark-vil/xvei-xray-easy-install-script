@@ -230,6 +230,27 @@ def _local_socks(ib: dict, data: dict) -> dict:
     }
 
 
+def _authenticated_proxy(ib: dict, data: dict) -> dict:
+    socks = ib["type"] == "socks-local"
+    masque = ib["type"] == "masque"
+    obj = {"tag": ib["tag"], "port": ib["port"], "protocol": "socks" if socks else "masque" if masque else "http",
+           "listen": "127.0.0.1" if socks else "0.0.0.0",
+           "settings": {"accounts": [{"user": ib["tag"], "pass": ib["password"]}]}}
+    if socks:
+        obj["settings"].update(auth="password", udp=False)
+    else:
+        cert = data["cert"]
+        obj["streamSettings"] = {
+            "network": "masque" if masque else "tcp", "security": "tls",
+            "tlsSettings": {"minVersion": "1.2", "alpn": ["h2" if masque else "http/1.1"],
+                            "certificates": [{"certificateFile": cert["fullchain"], "keyFile": cert["privkey"]}]},
+        }
+    if masque:
+        obj["settings"] = {"users": [{"email": ib["tag"], "pass": ib["password"]}],
+                           "address": [ib["tunnel_address"]]}
+    return obj
+
+
 _BUILDERS = {
     "vless-tls": _vless_tls,
     "vless-ws": _vless_ws,
@@ -240,6 +261,9 @@ _BUILDERS = {
     "trojan-ws": _trojan_ws,
     "vmess-ws": _vmess_ws,
     "shadowsocks": _shadowsocks,
+    "https-proxy": _authenticated_proxy,
+    "socks-local": _authenticated_proxy,
+    "masque": _authenticated_proxy,
     "hysteria2": _local_socks,
     "naive": _local_socks,
     "turnable": _turnable_local,
@@ -271,6 +295,10 @@ def default_tag(itype: str) -> str:
         "vless-xhttp-reality": "vless_reality",
         "vless-xhttp-tls": "vless_xhttp",
         "vless-xdns": "xdns",
+        "vaydns": "vaydns",
+        "https-proxy": "https_proxy",
+        "socks-local": "socks_local",
+        "masque": "masque",
         "trojan-tcp": "trojan",
         "trojan-ws": "trojan_ws",
         "vmess-ws": "vmess_ws",

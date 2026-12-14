@@ -30,6 +30,7 @@ import routing
 import sites
 import state as st
 import util
+import vaydns
 import vpn
 import xrayconf as xc
 import xdns
@@ -113,6 +114,24 @@ def cmd_xdns(a) -> int:
     return 0
 
 
+def cmd_vaydns(a) -> int:
+    rec = st.service(_load(), {}, vaydns.KIND)
+    if rec is None:
+        util.die("no VayDNS / DNSTT tunnel configured")
+    if a.action == "unit":
+        print(vaydns.unit(rec), end="")
+    elif a.action == "profile":
+        print(f"Mode: {rec['dns_mode']}\nDomain: {rec['domain']}\nPublic key: {vaydns.public_key()}")
+        print("Backend: SSH (use your server SSH username and credentials)")
+        print(f"DNS: {rec['nameserver']} A {rec['public_ip']} (DNS only); "
+              f"{rec['domain']} NS {rec['nameserver']}")
+    else:
+        ok, message = xdns.delegation(rec) if a.action == "dns" else vaydns.listener(rec)
+        (util.ok if ok else util.err)(message)
+        return int(not ok)
+    return 0
+
+
 def cmd_sync_cert(_a) -> int:
     """After the certificate was issued / replaced: point xvei's inbounds at it."""
     data, cfg = _load(), _cfg(pending=True)
@@ -188,6 +207,8 @@ def cmd_link(a) -> int:
     if a.tag in vpn.MODES and vpn.load(a.tag):
         if a.tag == "wireguard-wss":
             util.die("WireGuard over WSS needs a .conf and wstunnel; use: xvei links wireguard-wss")
+        if a.tag == "wireguard":
+            util.die("WireGuard uses a .conf file; use: xvei vpn config wireguard <client>")
         found = links.inbound_links({}, {}, a.tag)
     else:
         found = links.inbound_links(_load(), _cfg(), a.tag)
@@ -231,6 +252,12 @@ def cmd_client_config(a) -> int:
     if a.tag in vpn.MODES and vpn.load(a.tag):
         return cmd_vpn(argparse.Namespace(action="config", kind=a.tag, value=a.client))
     data, cfg = _load(), _cfg()
+    if st.owned_type(data, a.tag) == "masque":
+        inbound = xc.find_inbound(cfg, a.tag)
+        if not inbound or a.client not in (None, "1"):
+            util.die(f"{a.tag}: no matching MASQUE client")
+        print(json.dumps(links.masque_config(data, inbound), indent=2))
+        return 0
     naive = st.service(data, cfg, "naive")
     if naive and naive["tag"] == a.tag:
         if a.client not in (None, "1"):
@@ -317,19 +344,25 @@ def cmd_add_inbound(a) -> int:
     data, cfg = _load(), _cfg()
     opts = {k: v for k, v in vars(a).items()
             if k in ("port", "dest", "method", "tag", "up_mbps", "down_mbps", "mode", "domain", "email",
-                     "tunnel_domain", "nameserver", "listen", "public_ip", "resolver") and v is not None}
-    external = a.type == xdns.KIND
+                     "tunnel_domain", "nameserver", "listen", "public_ip", "resolver", "dns_mode",
+                     "ssh_port") and v is not None}
+    external = a.type in st.DNS_INBOUNDS
     if not external and opts.keys() & {"tunnel_domain", "nameserver", "listen", "public_ip", "resolver"}:
-        util.die("DNS delegation and resolver options only apply to vless-xdns")
+        util.die("DNS delegation options only apply to vless-xdns and vaydns")
+    if a.type != vaydns.KIND and opts.keys() & {"dns_mode", "ssh_port"}:
+        util.die("--dns-mode and --ssh-port only apply to vaydns")
+    if a.type == vaydns.KIND and opts.get("resolver"):
+        util.die("choose the resolver in the VayDNS / DNSTT client")
     rc = _finish(editor.add_inbound(data, cfg, a.type, **opts), data, None if external else cfg)
-    return 3 if external and rc == 0 else rc
+    return (5 if a.type == vaydns.KIND else 3) if external and rc == 0 else rc
 
 
 def cmd_remove_inbound(a) -> int:
     data, cfg = _load(), _cfg()
-    external = st.owned_type(data, a.tag) == xdns.KIND
+    kind = st.owned_type(data, a.tag)
+    external = kind in st.DNS_INBOUNDS
     rc = _finish(editor.remove_inbound(data, cfg, a.tag), data, None if external else cfg)
-    return 3 if external and rc == 0 else rc
+    return (5 if kind == vaydns.KIND else 3) if external and rc == 0 else rc
 
 
 def cmd_inbound_mode(a) -> int:
@@ -421,11 +454,11 @@ def cmd_menu(a) -> int:
     }.get(a.section)
     if fn is None:  # backups: restoring stages the config itself
         return 0 if backups.menu(data) else 2
-    before = data.get(xdns.KIND)
+    before = {kind: data.get(kind) for kind in st.DNS_INBOUNDS}
     changed = fn(data, cfg)
-    external = data.get(xdns.KIND) != before
+    external = next((kind for kind in before if data.get(kind) != before[kind]), None)
     rc = _finish(changed, data, None if external else cfg)
-    return 3 if external and rc == 0 else rc
+    return (5 if external == vaydns.KIND else 3) if external and rc == 0 else rc
 
 
 def cmd_site(a) -> int:
@@ -608,7 +641,8 @@ def cmd_vpn(a) -> int:
         occupied = set(st.public_ports(_load(), _cfg(pending=True), public_only=False)) if action == "port" else set()
         profile = vpn.change(kind, action, value, occupied)
         if action == "add-client":
-            print(vpn.link(profile, value))
+            if kind != "wireguard":
+                print(vpn.link(profile, value))
             util.log(f"client config: xvei vpn config {kind} {value}")
         elif action == "port":
             util.ok("port saved; export updated client profiles")
@@ -631,6 +665,8 @@ def cmd_vpn(a) -> int:
                 value = next(iter(peers))
             if value not in peers:
                 util.die(f"choose a client from xvei vpn list {kind}")
+            if action == "link" and kind == "wireguard":
+                util.die("WireGuard uses a .conf file; use: xvei vpn config wireguard <client>")
             print(vpn.link(profile, value) if action == "link" else vpn.client_config(profile, peers[value]),
                   end="\n" if action == "link" else "")
     return 0
@@ -700,6 +736,7 @@ _WIZARD_TYPES = [
     ("naive", "NaiveProxy (HTTPS, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),
     ("amneziawg", "AmneziaWG 3.1 (UDP, standalone Docker VPN)"),
+    ("wireguard", "WireGuard (UDP, standalone Docker VPN)"),
     ("wireguard-wss", "WireGuard over WSS (TCP, Docker, domain and wstunnel client)"),
 ]
 
@@ -736,7 +773,11 @@ def cmd_wizard(a) -> int:
                 util.die(f"the tag {kind} already belongs to an Xray inbound")
         occupied = set(st.public_ports(data, cfg, public_only=False))
         defaults = {**data, "server_ip": data.get("server_ip") or a.server_ip}
-        options = [vpn.plan(kind, defaults, occupied) for kind in selected_vpns]
+        options = []
+        for kind in selected_vpns:
+            plan = vpn.plan(kind, defaults, occupied)
+            occupied.add(f"{plan['port']}/{vpn.MODES[kind][0]}")
+            options.append(plan)
         Path(a.vpn_plan).write_text(json.dumps(options), encoding="utf-8")
     if not chosen:
         return 4
@@ -861,11 +902,16 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--listen")
     ai.add_argument("--public-ip")
     ai.add_argument("--resolver", action="append")
+    ai.add_argument("--dns-mode", choices=("dnstt", "vaydns"))
+    ai.add_argument("--ssh-port", type=int)
     ai.set_defaults(fn=cmd_add_inbound)
 
     xd = sub.add_parser("xdns")
     xd.add_argument("action", choices=("keys", "config", "dns", "listener"))
     xd.set_defaults(fn=cmd_xdns)
+    vd = sub.add_parser("vaydns")
+    vd.add_argument("action", choices=("unit", "profile", "dns", "listener"))
+    vd.set_defaults(fn=cmd_vaydns)
 
     ri = sub.add_parser("remove-inbound")
     ri.add_argument("tag")
@@ -957,7 +1003,7 @@ def main(argv: list[str]) -> int:
     except SystemExit as e:
         return int(e.code) if isinstance(e.code, int) else 1
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
-        if not args.cmd.startswith("vpn") and args.cmd != "wizard":
+        if not args.cmd.startswith("vpn") and args.cmd not in ("wizard", "vaydns"):
             raise
         util.err(str(e))
         return 1

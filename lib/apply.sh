@@ -98,7 +98,7 @@ apply_all() {
     #    then rewrites the fallback vhost and brings nginx back up.
     if [[ " $needs " == *" cert "* ]]; then
         local strict=""
-        [[ " $needs " == *" naive "* ]] && strict=trusted
+        if [[ " $needs " == *" naive "* || " $needs " == *" trusted-cert "* ]]; then strict=trusted; fi
         cert_issue "$strict" || die "cannot prepare certificates"
         # a self-signed fallback or another domain moves the certificate
         local cert_rc=0
@@ -169,5 +169,6 @@ apply_all() {
 
     [ "$service_rc" -eq 0 ] || return 1
     xdns_apply || return 1
+    vaydns_apply || return 1
     ok "applied. Xray config: $XRAY_CONFIG"
 }

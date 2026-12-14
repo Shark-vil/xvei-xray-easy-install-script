@@ -7,8 +7,10 @@ hand are listed, linked, used and removed like the ones xvei added.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
+import socket
 
 import inbounds as ibmod
 import naiveconf
@@ -19,6 +21,7 @@ import routing
 import sites
 import state as st
 import util
+import vaydns
 import vpn
 import xrayconf as xc
 import xdns
@@ -86,6 +89,11 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             and not os.path.exists(HY2_MARKER)):
         util.die("Hysteria2 is already configured on this server outside xvei "
                  "(/etc/hysteria/config.yaml); xvei will not overwrite it")
+    if itype == "masque" and util.have("xray"):
+        version = util.run(["xray", "version"], check=False)
+        match = re.match(r"Xray (\d+)\.(\d+)\.(\d+)\b", version.stdout)
+        if not match or tuple(map(int, match.groups())) < (26, 10, 31):
+            util.die("MASQUE over HTTP/2 needs Xray 26.10.31 or newer; update Xray first")
     if itype in st.TLS_TYPES or itype == "naive":
         _ensure_domain(data, opts.get("domain"), opts.get("email"))
     ib: dict = {"type": itype, "tag": tag, "uuid": util.new_uuid(),
@@ -137,8 +145,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             ib["port"] = 443
     elif itype == "shadowsocks":
         port = util.port("Shadowsocks port", 5465, opts.get("port"))
-        if port == 53 and st.service(data, cfg, xdns.KIND):
-            util.die("port 53/udp is already used by XDNS")
+        if port == 53 and any(st.service(data, cfg, kind) for kind in st.DNS_INBOUNDS):
+            util.die("port 53/udp is already used by a DNS tunnel")
         if port in used:
             util.die(f"port {port} is already used by {_port_owner(cfg, port)}")
         method = opts.get("method") or util.choose(
@@ -152,8 +160,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         port = util.port("Hysteria2 UDP port", 443, opts.get("port"))
         if port == (st.service(data, cfg, "turnable") or {}).get("port"):
             util.die(f"port {port}/udp is already used by Turnable")
-        if port == 53 and st.service(data, cfg, xdns.KIND):
-            util.die("port 53/udp is already used by XDNS")
+        if port == 53 and any(st.service(data, cfg, kind) for kind in st.DNS_INBOUNDS):
+            util.die("port 53/udp is already used by a DNS tunnel")
         socks_port = 10808
         while socks_port in used:
             socks_port += 1
@@ -165,8 +173,8 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         util.warn("Turnable is UNSTABLE and NOT anonymous: VK relays the traffic "
                   "and sees this server's real IP address; VK can break it at any time.")
         port = util.port("Turnable UDP port", 56000, opts.get("port"))
-        if port == 53 and st.service(data, cfg, xdns.KIND):
-            util.die("port 53/udp is already used by XDNS")
+        if port == 53 and any(st.service(data, cfg, kind) for kind in st.DNS_INBOUNDS):
+            util.die("port 53/udp is already used by a DNS tunnel")
         if port in used:
             util.die(f"port {port} already used")
         raw = opts.get("dest") or util.prompt(
@@ -179,14 +187,45 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             local_port += 1
         ib.update(port=port, call_id=call_id, local_port=local_port,
                   turnable_uuid=util.new_uuid(), peers=5)
-    elif itype == xdns.KIND:
+    elif itype in st.DNS_INBOUNDS:
         if opts.get("port") not in (None, xdns.PORT):
-            util.die("XDNS needs UDP port 53 for DNS delegation")
-        if ("53/udp" in st.public_ports(data, cfg)
-                or any(xc.port_of(obj) == 53 and obj.get("protocol") == "shadowsocks"
-                       for obj in xc.inbounds(cfg))):
-            util.die("port 53/udp is already used by another inbound")
-        xdns.configure(ib, data, opts)
+            util.die("DNS delegation requires UDP port 53")
+        for kind in st.DNS_INBOUNDS:
+            rec = st.service(data, cfg, kind)
+            if rec:
+                util.die(f"port 53/udp is already assigned to {kind} ({rec['tag']}); remove that tunnel first")
+        if "53/udp" in st.public_ports(data, cfg, public_only=False):
+            util.die("port 53/udp is already assigned to another inbound or VPN")
+        configure = vaydns.configure if itype == vaydns.KIND else xdns.configure
+        configure(ib, data, opts)
+    elif itype in ("socks-local", "https-proxy", "masque"):
+        socks = itype == "socks-local"
+        host, default = ("127.0.0.1", 1080) if socks else ("0.0.0.0", 8443)
+        assigned = st.public_ports(data, cfg, public_only=False)
+        for port in [opts["port"]] if opts.get("port") is not None else range(default, 65536):
+            if not 1 <= port <= 65535 or port in (80, 8080, 8081) or f"{port}/tcp" in assigned:
+                reason = "reserved or already configured"
+            else:
+                try:
+                    with socket.socket() as test_socket:
+                        test_socket.bind((host, port))
+                    break
+                except OSError as exc:
+                    reason = str(exc)
+            if opts.get("port") is not None:
+                util.die(f"cannot use {host}:{port}/tcp: {reason}; choose another port")
+        else:
+            util.die(f"no available TCP port for {itype}")
+        ib.update(port=port, password=util.token(24))
+        if itype == "masque":
+            used_networks = [ipaddress.ip_interface(addr).network for inbound in xc.inbounds(cfg)
+                             if inbound.get("protocol") == "masque"
+                             for addr in (inbound.get("settings") or {}).get("address", [])]
+            free = next((net for net in ipaddress.ip_network("198.18.0.0/15").subnets(new_prefix=24)
+                         if all(not net.overlaps(taken) for taken in used_networks)), None)
+            if free is None:
+                util.die("no free IPv4 tunnel subnet for MASQUE")
+            ib["tunnel_address"] = f"{next(free.hosts())}/{free.prefixlen}"
     elif itype == "naive":
         naiveconf.validate_domain(data.get("domain"))
         tcp_ports = xc.used_ports(cfg)
@@ -227,7 +266,7 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
     if itype in st.FALLBACK_TYPES and not xc.terminator(cfg):
         add_inbound(data, cfg, "vless-tls", domain=opts.get("domain"), email=opts.get("email"))
     ib = _new_record(data, cfg, itype, opts)
-    obj = ibmod.build(ib, data) if mode != "native" and itype != xdns.KIND else None
+    obj = ibmod.build(ib, data) if mode != "native" and itype not in st.DNS_INBOUNDS else None
 
     if itype in ibmod.SOCKETS and not ib.get("standalone"):
         sock = _free_socket(cfg, ibmod.SOCKETS[itype])
@@ -261,7 +300,7 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
             "tag", "port", "call_id", "local_port", "turnable_uuid", "peers", "uuid")}
     elif itype == "naive":
         data["naive"] = {k: ib[k] for k in ("tag", "port", "socks_port", "password")}
-    elif itype == xdns.KIND:
+    elif itype in st.DNS_INBOUNDS:
         data[itype] = {**ib, "mode": "native"}
     if itype in st.SERVICES:
         data[itype]["mode"] = mode
@@ -683,10 +722,14 @@ _INBOUND_CHOICES = [
     ("vless-xhttp-reality", "VLESS XHTTP + REALITY (site masquerade, no domain)"),
     ("vless-xhttp-tls", "VLESS XHTTP + TLS certificate"),
     (xdns.KIND, "VLESS XDNS (DNS tunnel, UDP :53)"),
+    (vaydns.KIND, "DNSTT / VayDNS (DNS tunnel to SSH, UDP :53)"),
     ("trojan-tcp", "Trojan (TCP, shares :443 via fallback, legacy)"),
     ("trojan-ws", "Trojan WebSocket (fallback on :443, legacy)"),
     ("vmess-ws", "VMess WebSocket (fallback on :443, legacy)"),
     ("shadowsocks", "Shadowsocks"),
+    ("socks-local", "SOCKS5 (local, password protected)"),
+    ("https-proxy", "HTTPS proxy (HTTP over TLS, requires a domain)"),
+    ("masque", "MASQUE CONNECT-IP (HTTP/2 over TCP, requires a domain)"),
     ("hysteria2", "Hysteria2"),
     ("naive", "NaiveProxy (HTTPS, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),

@@ -1,4 +1,4 @@
-"""Standalone AmneziaWG and WireGuard over WSS, with one container per mode."""
+"""Standalone AmneziaWG and WireGuard, with one container per mode."""
 from __future__ import annotations
 
 import base64
@@ -16,7 +16,8 @@ import zlib
 
 import util
 
-MODES = {"amneziawg": ("udp", 51820), "wireguard-wss": ("tcp", 8443)}
+WG_PORT = 51820
+MODES = {"amneziawg": ("udp", WG_PORT), "wireguard": ("udp", 51821), "wireguard-wss": ("tcp", 8443)}
 DNS = ("1.1.1.1", "1.0.0.1")
 ROUTES = ("0.0.0.0/0", "::/0")
 TUN = "xvei0"
@@ -64,9 +65,9 @@ def _host(host: str, kind: str) -> str:
         if len(host) <= 253 and re.fullmatch(rf"{name}(?:\.{name})+", host):
             return host
     else:
-        if kind == "amneziawg" and address.version == 4:
+        if kind != "wireguard-wss" and address.version == 4:
             return str(address)
-    raise ValueError("use a DNS hostname or IPv4 address for AmneziaWG, and a DNS hostname for WSS")
+    raise ValueError("use a DNS hostname or IPv4 for a UDP VPN, and a DNS hostname for WSS")
 
 
 def plan(kind: str, data: dict, occupied: set[str], *, port: int | None = None,
@@ -80,10 +81,10 @@ def plan(kind: str, data: dict, occupied: set[str], *, port: int | None = None,
                 break
             except ValueError:
                 continue
-        port = int(util.prompt(f"{kind} public {protocol.upper()} port", str(default)))
+        port = default if host and kind == "wireguard" else util.port(f"{kind} public {protocol.upper()} port", default)
     check_port(kind, port, occupied)
     if not host:
-        default_host = data.get("domain") or (data.get("server_ip") if kind == "amneziawg" else "")
+        default_host = data.get("domain") or (data.get("server_ip") if kind != "wireguard-wss" else "")
         host = util.prompt(f"{kind} public {'hostname' if kind == 'wireguard-wss' else 'hostname or IPv4'}",
                            default_host or "")
     host = _host(host, kind)
@@ -104,7 +105,7 @@ def _params(profile: dict) -> list[str]:
 
 
 def server_config(profile: dict) -> str:
-    lines = ["[Interface]", f"PrivateKey = {profile['private']}", "ListenPort = 51820", *_params(profile)]
+    lines = ["[Interface]", f"PrivateKey = {profile['private']}", f"ListenPort = {WG_PORT}", *_params(profile)]
     for peer in profile["peers"].values():
         lines += ["", "[Peer]", f"PublicKey = {peer['public']}", f"PresharedKey = {peer['psk']}",
                   f"AllowedIPs = {peer['ip']}/32"]
@@ -328,7 +329,8 @@ def _start_egress(profile: dict) -> list[str]:
 def _start(profile: dict, egress_mounts: list[str]) -> None:
     kind, port = profile["kind"], profile["port"]
     name = container_name(kind)
-    protocol, internal = MODES[kind]
+    protocol, default_port = MODES[kind]
+    internal = WG_PORT if protocol == "udp" else default_port
     mounts = ["--mount", f"type=bind,source={directory(kind) / 'runtime'},target=/vpn,readonly"]
     if kind == "wireguard-wss":
         for part in ("live", "archive"):

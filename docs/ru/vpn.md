@@ -1,23 +1,24 @@
-# AmneziaWG и WireGuard через WSS
+# AmneziaWG, WireGuard и WireGuard через WSS
 
 Включите нужные режимы в `xvei install` или в меню **VPN**. Каждый VPN работает
-в своём контейнере и выпускает трафик через IPv4 сервера. Для обоих нужен
+в своём контейнере и выпускает трафик через IPv4 сервера. Для всех режимов нужен
 локальный Docker Engine с поддержкой BuildKit и доступный `/dev/net/tun`.
 Серверные образы рассчитаны на Linux x86‑64 и ARM64.
 
 ```bash
 xvei vpn enable amneziawg --host vpn.example.com --port 51820
+xvei vpn enable wireguard --host vpn.example.com --port 51821
 xvei vpn enable wireguard-wss --host vpn.example.com --port 8443
 ```
 
-Для AmneziaWG можно указать публичный IPv4 вместо домена. Для WireGuard
+Для AmneziaWG и WireGuard по UDP можно указать публичный IPv4 вместо домена. Для WireGuard
 через WSS нужна DNS-запись `A` и действительный сертификат Certbot в
 `/etc/letsencrypt/live/<домен>/`. XVEI использует существующий сертификат
 или получает новый через Let's Encrypt при свободном `80/tcp`. Если
 `80/tcp` занят, выпустите сертификат через действующий веб-сервер или DNS.
 `wstunnel` подхватывает продлённый сертификат из той же папки.
 
-Оба режима могут работать одновременно. `51820/udp` и `8443/tcp` — порты по
+Режимы могут работать одновременно. `51820/udp`, `51821/udp` и `8443/tcp` — порты по
 умолчанию. Можно выбрать свободный `443/tcp` для WSS или, например, `443/udp`
 для AmneziaWG. XVEI проверяет конфликты по паре порт и протокол. Чтобы
 освободить порт и сохранить клиентов, выполните `xvei vpn port <режим> <порт>`
@@ -27,7 +28,7 @@ xvei vpn enable wireguard-wss --host vpn.example.com --port 8443
 ## Клиенты и ссылки
 
 При включении создаётся клиент `client1`. В командах ниже замените `amneziawg`
-на `wireguard-wss`, чтобы управлять вторым режимом.
+на `wireguard` или `wireguard-wss`, чтобы управлять этими режимами.
 
 ```bash
 xvei vpn list amneziawg
@@ -39,7 +40,7 @@ xvei vpn revoke-client amneziawg phone
 
 Ссылка `vpn://`, QR-код и файл `.conf` содержат ключ доступа. Передавайте их
 только владельцу профиля. `xvei vpn disable <режим>` останавливает выбранный
-VPN и удаляет его профили. Команда `xvei remove --all` удаляет оба режима.
+VPN и удаляет его профили. Команда `xvei remove --all` удаляет все режимы.
 
 ## AmneziaWG 3.1
 
@@ -49,6 +50,13 @@ AmneziaWG на Android, iOS, Windows и macOS, либо использовать
 на Linux. Для роутера нужна поддержка именно AmneziaWG 3.1.
 [Приложения AmneziaWG](https://docs.amnezia.org/documentation/amnezia-wg/#native-amneziawg-clients)
 · [Инструкция для OpenWrt](https://docs.amnezia.org/documentation/instructions/openwrt-os-awg/)
+
+## WireGuard по UDP
+
+Экспортируйте `xvei vpn config wireguard client1 > client1.conf` и
+импортируйте файл в обычный WireGuard. Если не передать `--port`, XVEI
+выберет доступный UDP-порт начиная с 51821. Для него нужен входящий доступ
+в файрволе провайдера. [Документация WireGuard](https://www.wireguard.com/quickstart/)
 
 ## WireGuard WSS
 

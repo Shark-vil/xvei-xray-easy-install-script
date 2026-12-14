@@ -16,6 +16,7 @@ import util
 import vpn
 import xrayconf as xc
 import xdns
+import vaydns
 
 CONFIG = "/etc/xvei/monitor.json"
 RUNTIME = "/var/lib/xvei/monitor"
@@ -228,6 +229,10 @@ def _checks(data, cfg, probe_url):
         yield "XDNS container", partial(_xdns_container, dns["listen"]), xdns.CONTAINER
         yield "XDNS listener", partial(xdns.listener, dns), None
         yield "XDNS delegation", partial(xdns.delegation, dns), None
+    dns = st.service(data, cfg, vaydns.KIND)
+    if dns:
+        yield "VayDNS / DNSTT listener", partial(vaydns.listener, dns), None
+        yield "VayDNS / DNSTT delegation", partial(xdns.delegation, dns), None
     good = {str(code) for code in range(200, 400)}
     for kind in vpn.MODES:
         profile = vpn.load(kind)

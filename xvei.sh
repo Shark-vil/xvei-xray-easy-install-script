@@ -58,7 +58,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vpn update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vaydns vpn update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh"
 done
@@ -117,6 +117,7 @@ _apply_after() {
     case $rc in
         0) apply_all ;;
         3) xdns_apply ;;
+        5) vaydns_apply_change ;;
         2) log "no change" ;;
         *) exit "$rc" ;;
     esac
@@ -136,7 +137,7 @@ xvei - a simple Xray server setup manager
   xvei add-inbound  <type> [--port N] [--dest SNI] [--method M] [--mode xray|native]
                           [--domain D --email E]
        types: vless-tls vless-ws vless-tcp-reality vless-xhttp-reality vless-xhttp-tls vless-xdns
-              trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive
+              trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive socks-local https-proxy masque vaydns
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
                         --dest takes the VK call link)
   xvei remove-inbound <tag>
@@ -165,7 +166,10 @@ xvei - a simple Xray server setup manager
   xvei xdns [status | update]
        add with: xvei add-inbound vless-xdns --tunnel-domain <name> --public-ip <IPv4>
        options: --nameserver <name> --listen <IPv4> --resolver <IPv4> (repeatable)
-  xvei vpn list [<amneziawg|wireguard-wss>]
+  xvei vaydns [status | profile]
+       add with: xvei add-inbound vaydns --tunnel-domain <name> --public-ip <IPv4>
+       options: --nameserver <name> --listen <IPv4> --dns-mode <dnstt|vaydns> --ssh-port <port>
+  xvei vpn list [<amneziawg|wireguard|wireguard-wss>]
   xvei vpn enable <mode> [--port N] [--host HOST] [--email EMAIL]
   xvei vpn port <mode> N | xvei vpn disable <mode>
   xvei vpn route <mode> <direct|xray|warp|tor> [--socks-port N]
@@ -239,6 +243,12 @@ case "$cmd" in
                              status) xdns_status ;;
                              update) xdns_apply update ;;
                              *)      die "usage: xvei xdns [status|update]" ;;
+                         esac ;;
+    vaydns)              require_root
+                         case "${1:-status}" in
+                             profile) py vaydns profile ;;
+                             status)  vaydns_status ;;
+                             *)       die "usage: xvei vaydns [status|profile]" ;;
                          esac ;;
     qr)                  [ -n "${1:-}" ] || die "usage: xvei qr <tag> [client]"
                          picked="$(py link "$1" ${2:+--client "$2"} --label)" || exit 1

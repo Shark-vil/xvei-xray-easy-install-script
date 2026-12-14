@@ -3,7 +3,7 @@ set -eu
 
 case "$1" in
     amneziawg) daemon=amneziawg-go; ctl=awg ;;
-    wireguard-wss) daemon=wireguard-go; ctl=wg ;;
+    wireguard|wireguard-wss) daemon=wireguard-go; ctl=wg ;;
     *) exit 1 ;;
 esac
 

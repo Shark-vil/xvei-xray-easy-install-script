@@ -7,6 +7,7 @@ _menu_apply_if_changed() {
     case $rc in
         0) apply_all ;;
         3) xdns_apply ;;
+        5) vaydns_apply_change ;;
         2) log "no changes" ;;
         *) err "operation failed" ;;
     esac
@@ -57,7 +58,7 @@ menu_status() {
     if systemctl cat tor@default.service >/dev/null 2>&1; then _svc_line tor tor@default.service
     else _svc_line tor tor.service; fi
     local vpn_kind
-    for vpn_kind in amneziawg wireguard-wss; do
+    for vpn_kind in amneziawg wireguard wireguard-wss; do
         local vpn_state
         vpn_state="$(docker inspect --format '{{if eq (index .Config.Labels "org.xvei.vpn") "'"$vpn_kind"'"}}{{.State.Status}}{{end}}' "xvei-$vpn_kind" 2>/dev/null)"
         [ -z "$vpn_state" ] || printf '  %-16s %s\n' "$vpn_kind" "$vpn_state"
@@ -77,8 +78,8 @@ menu_status() {
 
 menu_services() {
     ui_header "Services / VPN"
-    ui_opt 1 "Proxy / DNS services" "Hysteria2 / NaiveProxy / Turnable / XDNS"
-    ui_opt 2 "VPN" "AmneziaWG / WireGuard over WSS / clients"
+    ui_opt 1 "Proxy / DNS services" "Hysteria2 / NaiveProxy / Turnable / XDNS / DNSTT"
+    ui_opt 2 "VPN" "AmneziaWG / WireGuard / WireGuard over WSS"
     ui_back
     case "$(read_value Choose 0)" in
         1) py menu services; _menu_apply_if_changed $? ;;

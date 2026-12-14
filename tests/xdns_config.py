@@ -12,6 +12,7 @@ import editor
 import links
 import state
 import xdns
+import vaydns
 
 
 class XDNSConfigTest(unittest.TestCase):
@@ -84,6 +85,26 @@ class XDNSConfigTest(unittest.TestCase):
             invoke("remove-inbound", "xdns", expected=3)
             self.assertEqual(invoke("ports"), "")
             self.assertFalse(list(path.glob("*config*.json")))
+
+    def test_vaydns_and_xdns_share_the_udp_53_reservation(self):
+        opts = {"tunnel_domain": "t.example.org", "public_ip": "8.8.4.4", "dns_mode": "dnstt"}
+        with patch.object(vaydns, "_listen", return_value="10.130.0.31"), \
+                patch.object(vaydns.socket, "socket"), patch.object(vaydns.socket, "create_connection") as connect:
+            connect.return_value.__enter__.return_value.makefile.return_value.readline.return_value = b"SSH-2.0-test"
+            with self.assertRaises(SystemExit), patch.object(vaydns, "configure") as configure:
+                editor.add_inbound(self.data, self.cfg, vaydns.KIND, **opts)
+            configure.assert_not_called()
+            editor.remove_inbound(self.data, self.cfg, "xdns")
+            editor.add_inbound(self.data, self.cfg, vaydns.KIND, **opts)
+            unit = vaydns.unit(self.data[vaydns.KIND])
+            self.assertIn("-udp 10.130.0.31:53 -dnstt-compat", unit)
+            self.assertIn("-upstream 127.0.0.1:22", unit)
+            self.assertEqual(state.public_ports(self.data, self.cfg), ["53/udp"])
+            with self.assertRaises(SystemExit):
+                editor.add_inbound(self.data, self.cfg, xdns.KIND, **opts)
+            self.assertEqual(self.cfg, {})
+            editor.remove_inbound(self.data, self.cfg, "vaydns")
+            self.assertEqual(state.public_ports(self.data, self.cfg), [])
 
 
 if __name__ == "__main__":

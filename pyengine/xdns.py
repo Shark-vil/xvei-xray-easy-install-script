@@ -39,29 +39,34 @@ def _ip(value: str, *, public: bool = False) -> str:
     return str(addr)
 
 
-def configure(ib: dict, data: dict, opts: dict) -> None:
-    domain = _domain(opts.get("tunnel_domain") or util.prompt("Delegated XDNS subdomain"))
+def configure_delegation(ib: dict, data: dict, opts: dict, detect_listen=None, ns_label: str = "xdns-ns") -> None:
+    domain = _domain(opts.get("tunnel_domain") or util.prompt("Delegated subdomain (e.g. dns.example.org)"))
     if domain.count(".") < 2:
         util.die("XDNS needs a delegated subdomain, such as t.example.com")
     if len(domain) > 230:
         util.die("XDNS needs a shorter delegated subdomain to fit payloads in DNS queries")
     parent = domain.split(".", 1)[1]
-    ns = _domain(opts.get("nameserver") or (f"xdns-ns.{parent}" if opts.get("tunnel_domain") else
-                                           util.prompt("XDNS nameserver hostname", f"xdns-ns.{parent}")))
+    default_ns = f"{ns_label}.{parent}"
+    ns = _domain(opts.get("nameserver") or (default_ns if opts.get("tunnel_domain") else
+                                           util.prompt("Nameserver hostname", default_ns)))
     if ns == domain or ns.endswith("." + domain):
         util.die("Place the XDNS nameserver outside the delegated subdomain")
     public_ip = _ip(opts.get("public_ip") or util.prompt("Public IPv4 for the nameserver A record",
                                                         data.get("server_ip") or None), public=True)
-    listen = _ip(opts.get("listen") or (public_ip if opts.get("tunnel_domain") else
-                                       util.prompt("Local IPv4 for UDP port 53", public_ip)))
+    listen = _ip(opts.get("listen") or (detect_listen(public_ip) if detect_listen else
+                public_ip if opts.get("tunnel_domain") else util.prompt("Local IPv4 for UDP port 53", public_ip)))
     if ipaddress.IPv4Address(listen).is_loopback:
         util.die("XDNS needs a bind address reachable by recursive resolvers")
+    ib.update(domain=domain, nameserver=ns, public_ip=public_ip, listen=listen, port=PORT)
+    util.log(f"DNS records: {ns} A {public_ip} (DNS only); {domain} NS {ns}")
+
+
+def configure(ib: dict, data: dict, opts: dict) -> None:
+    configure_delegation(ib, data, opts)
     resolvers = list(dict.fromkeys(_ip(x) for x in (opts.get("resolver") or DEFAULT_RESOLVERS)))
     if "0.0.0.0" in resolvers:
         util.die("XDNS resolvers need a destination IPv4 address")
-    ib.update(domain=domain, nameserver=ns, public_ip=public_ip, listen=listen, port=PORT,
-              resolvers=resolvers)
-    util.log(f"DNS records: {ns} A {public_ip} (DNS only); {domain} NS {ns}")
+    ib["resolvers"] = resolvers
 
 
 def set_keys(rec: dict, output: str) -> None:

@@ -179,17 +179,20 @@ def inbound_links(data: dict, cfg: dict, ib: dict) -> tuple[list[tuple[str, str]
 
 def _proxy_links(data: dict, ib: dict, proto: str,
                  settings: dict) -> tuple[list[tuple[str, str]], str]:
-    if not xc.is_public(ib):
+    kind = (data.get("owned") or {}).get("inbounds", {}).get(ib.get("tag"))
+    if not xc.is_public(ib) and kind != "socks-local":
         return [], "local only"
-    host, port = host_for(data, by_ip=True), xc.port_of(ib)
-    accounts = settings.get("accounts") or [{}]
+    tls = (ib.get("streamSettings") or {}).get("security") == "tls"
+    host = ib["listen"] if kind == "socks-local" else host_for(data, by_ip=not tls)
+    port = xc.port_of(ib)
+    accounts = settings.get("accounts") or settings.get("users") or [{}]
     out: list[tuple[str, str]] = []
     for a in accounts:
         user, pw = a.get("user"), a.get("pass")
         auth = f"{quote(user, safe='')}:{quote(pw or '', safe='')}@" if user else ""
-        scheme = "socks5" if proto == "socks" else "http"
+        scheme = "socks5" if proto == "socks" else ("https" if tls else "http")
         out.append((user or "", f"{scheme}://{auth}{host}:{port}#{quote(ib['tag'])}"))
-        if proto == "socks":
+        if proto == "socks" and kind != "socks-local" and not tls:
             # opens straight in Telegram
             q = {"server": host, "port": port, **({"user": user, "pass": pw} if user else {})}
             out.append((f"{user or ib['tag']} (Telegram)",

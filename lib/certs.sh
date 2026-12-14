@@ -32,12 +32,16 @@ cert_issue() {
             py set-meta --cert-mode letsencrypt \
                 --cert-fullchain "$fullchain" --cert-privkey "$privkey" >/dev/null
         elif [ "${1:-}" = trusted ]; then
-            err "NaiveProxy requires a trusted certificate. Check the DNS records and TCP port 80, then run xvei apply."
+            err "This service requires a trusted certificate. Check the DNS records and TCP port 80, then run xvei apply."
             return 1
         else
             warn "certbot failed; falling back to a self-signed certificate"
             cert_selfsigned "$domain"
         fi
+    fi
+    if [ "${1:-}" = trusted ]; then
+        openssl verify -verify_hostname "$domain" -untrusted "$fullchain" "$fullchain" >/dev/null ||
+            die "certificate for $domain is expired, untrusted or has a different hostname"
     fi
     if [ "$(state_get cert.mode)" = letsencrypt ]; then
         xray_access_group || die "cannot configure the Xray service group"

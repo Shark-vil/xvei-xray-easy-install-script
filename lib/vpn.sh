@@ -45,10 +45,12 @@ menu_vpn() {
     py vpn list
     ui_opt 1 "AmneziaWG 3.1"
     ui_opt 2 "WireGuard over WSS"
+    ui_opt 3 "WireGuard (UDP)"
     ui_back
     case "$(read_value Choose 0)" in
         1) kind=amneziawg ;;
         2) kind=wireguard-wss ;;
+        3) kind=wireguard ;;
         *) return 0 ;;
     esac
     ui_header "$kind"

@@ -116,6 +116,7 @@ _remove_all() {
     pk="$(_removable_pkgs | xargs)"
     py vpn remove-all || return 1
     xdns_apply remove || return 1
+    vaydns_apply remove || return 1
     if state_exists && is_adopted; then
         remove_adopted || return 1
     else

@@ -14,6 +14,7 @@ import rawlinks
 import routing
 import state as st
 import util
+import vaydns
 import vpn
 import xrayconf as xc
 import xdns
@@ -59,11 +60,31 @@ def _hysteria2_link(data: dict, rec: dict) -> str:
             f"{rec.get('port', 443)}/?{urlencode(q)}#{label}")
 
 
+def masque_config(data: dict, ib: dict) -> dict:
+    host = data.get("domain")
+    port = xc.port_of(ib)
+    user = (ib.get("settings", {}).get("users") or [{}])[0]
+    if not (host and port and user.get("email") and user.get("pass")):
+        util.die("MASQUE client config needs a domain, port, username and password")
+    return {
+        "inbounds": [{"listen": "127.0.0.1", "port": 1080, "protocol": "socks",
+                      "settings": {"udp": True}}],
+        "outbounds": [{"tag": ib["tag"], "protocol": "masque", "settings": {"address": host, "port": port},
+                       "streamSettings": {
+                           "network": "masque", "security": "tls",
+                           "tlsSettings": {"alpn": ["h2"], "serverName": host},
+                           "masqueSettings": {"user": user["email"], "pass": user["pass"]},
+                       }}],
+    }
+
+
 def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | None:
     """[(client name, link)] of an inbound; None if there is no such inbound."""
     ib = xc.find_inbound(cfg, tag)
     profile = vpn.load(tag) if tag in vpn.MODES else None
     if profile:
+        if tag == "wireguard":
+            return []
         return [(name, vpn.link(profile, name)) for name in profile["peers"]]
     dns = st.service(data, cfg, xdns.KIND)
     if dns and dns["tag"] == tag:
@@ -110,7 +131,17 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
             continue
         shown = True
         _inbound_title(t, _detail(data, ib) if ib else detail)
+        dns = st.service(data, cfg, vaydns.KIND)
+        if dns and dns["tag"] == t:
+            print("  xvei vaydns profile")
+            continue
         profile = vpn.load(t) if t == "wireguard-wss" else None
+        if t == "wireguard":
+            print("  xvei vpn config wireguard <client>")
+            continue
+        if ib and st.owned_type(data, t) == "masque":
+            print(f"  xvei client-config {t}")
+            continue
         if profile:
             print(vpn.link(profile, ""))
             _client("Run on the device, then start WireGuard with the exported .conf:",

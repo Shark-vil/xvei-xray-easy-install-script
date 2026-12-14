@@ -26,6 +26,10 @@ INBOUND_TYPES = (
     "vless-xhttp-reality",
     "vless-xhttp-tls",
     "vless-xdns",
+    "vaydns",
+    "socks-local",
+    "https-proxy",
+    "masque",
     "trojan-tcp",
     "trojan-ws",
     "vmess-ws",
@@ -35,7 +39,8 @@ INBOUND_TYPES = (
     "naive",
 )
 SERVICES = ("hysteria2", "turnable", "naive")
-EXTERNAL_INBOUNDS = SERVICES + ("vless-xdns",)
+DNS_INBOUNDS = ("vless-xdns", "vaydns")
+EXTERNAL_INBOUNDS = SERVICES + DNS_INBOUNDS
 SERVICE_MODES = ("xray", "native")
 PRIVATE_DESTINATIONS = (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
@@ -47,7 +52,8 @@ PRIVATE_DESTINATIONS = (
 # inbounds that live behind the :443 TLS inbound's fallbacks (no port of their own)
 FALLBACK_TYPES = ("vless-ws", "trojan-tcp", "trojan-ws", "vmess-ws")
 # inbounds that need the domain's TLS certificate
-TLS_TYPES = ("vless-tls", "vless-xhttp-tls") + FALLBACK_TYPES
+TRUSTED_TLS_TYPES = ("https-proxy", "masque")
+TLS_TYPES = ("vless-tls", "vless-xhttp-tls") + TRUSTED_TLS_TYPES + FALLBACK_TYPES
 
 COUNTRY_TEMPLATES = ("russia", "iran", "china")
 TEMPLATES = COUNTRY_TEMPLATES + ("popular", "none")
@@ -198,6 +204,8 @@ def needs(data: dict, cfg: dict) -> list[str]:
     if any(((xc.find_inbound(cfg, t).get("streamSettings") or {}).get("security") == "tls")
            for t in owned_present(data, cfg)):
         out.append("cert")
+    if any(kind in TRUSTED_TLS_TYPES for kind in owned_present(data, cfg).values()):
+        out.append("trusted-cert")
     if service(data, cfg, "turnable"):
         out.append("turnable")
     if service(data, cfg, "naive"):
@@ -230,7 +238,10 @@ def public_ports(data: dict, cfg: dict, *, include_vpn: bool = True,
         stream = ib.get("streamSettings") or {}
         transport = stream.get("method") or stream.get("network")
         protocol = ib.get("protocol")
-        if transport in ("kcp", "mkcp", "quic", "hysteria") or protocol in ("wireguard", "hysteria"):
+        if transport == "masque" or protocol == "masque":
+            alpn = (stream.get("tlsSettings") or {}).get("alpn") or []
+            networks = (("tcp", "udp") if "h3" in alpn else ("tcp",)) if "h2" in alpn else ("udp",)
+        elif transport in ("kcp", "mkcp", "quic", "hysteria") or protocol in ("wireguard", "hysteria"):
             networks = ("udp",)
         elif protocol in ("tunnel", "dokodemo-door", "shadowsocks"):
             networks = (settings.get("allowedNetwork") or settings.get("network") or

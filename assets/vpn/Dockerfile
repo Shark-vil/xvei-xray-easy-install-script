@@ -31,11 +31,18 @@ ENTRYPOINT ["/bin/sh", "/usr/local/bin/xvei-vpn"]
 FROM vpn-base AS amneziawg
 COPY --from=awg-build /out/ /usr/local/bin/
 
-FROM vpn-base AS wireguard-wss
-RUN apk add --no-cache wireguard-go ca-certificates
+FROM vpn-base AS wireguard
+RUN apk add --no-cache wireguard-go
+
+FROM wireguard AS wireguard-wss
+RUN apk add --no-cache ca-certificates
 COPY --from=wstunnel-build /tmp/wstunnel /usr/local/bin/wstunnel
 
 FROM amneziawg AS amneziawg-proxy
+RUN apk add --no-cache ca-certificates socat
+COPY --from=xray /usr/local/bin/xray /usr/local/bin/xray
+
+FROM wireguard AS wireguard-proxy
 RUN apk add --no-cache ca-certificates socat
 COPY --from=xray /usr/local/bin/xray /usr/local/bin/xray
 

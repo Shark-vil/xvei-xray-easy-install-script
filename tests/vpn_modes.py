@@ -70,6 +70,17 @@ class StandaloneVPN(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "already assigned"):
                 vpn.check_port("amneziawg", port, {f"{port}/udp"})
 
+    def test_plain_wireguard_exports_native_config_and_maps_its_public_udp_port(self):
+        rec = profile("wireguard", 51821)
+        config = vpn.client_config(rec, rec["peers"]["phone"])
+        self.assertIn("Endpoint = vpn.example.com:51821", config)
+        self.assertNotIn("server-secret", config)
+        self.assertIn("ListenPort = 51820", vpn.server_config(rec))
+        with patch.object(vpn, "_docker") as docker:
+            docker.return_value.returncode = 0
+            vpn._start(rec, [])
+        self.assertIn("0.0.0.0:51821:51820/udp", docker.call_args_list[0].args)
+
     def test_revoke_updates_live_config_and_removes_saved_peer(self):
         rec = profile("amneziawg")
         self.save(rec)
