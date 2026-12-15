@@ -24,6 +24,7 @@ import backups
 import editor
 import hy2conf
 import turnconf
+import vkturn
 import json5lite
 import links
 import naiveconf
@@ -140,6 +141,32 @@ def cmd_build(a) -> int:
         if naive is not None:
             util.atomic_write(a.naive_out, naive, mode=0o600)
             util.ok(f"wrote {a.naive_out}")
+    return 0
+
+
+def cmd_vk_turn(a) -> int:
+    data, cfg = _load(), _cfg(pending=a.action == "endpoint")
+    kind = f"vk-turn-{a.mode}"
+    rec = st.service(data, cfg, kind)
+    if rec is None:
+        if a.action == "endpoint":
+            return 0
+        util.die(f"set up {kind} with xvei add-inbound first")
+    inbound = xc.find_inbound(cfg, rec["tag"])
+    if a.action == "endpoint":
+        if (inbound.get("listen"), inbound.get("protocol"), inbound.get("port")) != (
+                "127.0.0.1", a.mode, rec["local_port"]):
+            util.die(f"{kind}: restore the managed Xray listener before applying")
+        print(rec["port"], rec["local_port"])
+    else:
+        call = vkturn.call_id(a.link) if a.action == "call" else vkturn.active_call(kind, rec)
+        files = vkturn.files(kind, rec, inbound, data, call)
+        if a.action == "call":
+            vkturn.update_call(kind, rec, call)
+        if a.json:
+            print(json.dumps(files))
+        else:
+            print("\n".join(f"# {name}\n{text.rstrip()}" for name, text in files.items()))
     return 0
 
 
@@ -925,6 +952,13 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--turnable-out", default=None)
     b.add_argument("--naive-out", default=None)
     b.set_defaults(fn=cmd_build)
+
+    vt = sub.add_parser("vk-turn-proxy")
+    vt.add_argument("action", choices=("profile", "call", "endpoint"))
+    vt.add_argument("mode", choices=vkturn.MODES)
+    vt.add_argument("link", nargs="?")
+    vt.add_argument("--json", action="store_true")
+    vt.set_defaults(fn=cmd_vk_turn)
 
     sub.add_parser("sync-cert").set_defaults(fn=cmd_sync_cert)
     repair = sub.add_parser("repair-cert")

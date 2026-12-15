@@ -118,6 +118,8 @@ _remove_all() {
     py tunnel remove-all || return 1
     xdns_apply remove || return 1
     vaydns_apply remove || return 1
+    vk_turn_vk_command remove || return 1
+    vk_turn_locked _vk_turn_down || return 1
     if [ "$3" = True ]; then
         remove_adopted || return 1
     else
@@ -172,6 +174,7 @@ xvei_remove() {
 
     if [ "$mode" = self ]; then
         turnable_locked turnable_vk_remove || return 1
+        vk_turn_vk_command remove || return 1
         cert_hook_standalone || return 1
     else
         _remove_all "$packages" "$assume_yes" "$adopted" || return 1

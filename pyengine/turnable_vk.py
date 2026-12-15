@@ -18,6 +18,7 @@ from uuid import uuid4
 API = 'https://api.vk.com/method/'
 API_VERSION = '5.199'
 CONTROL = '/run/xvei-turnable-vk.sock'
+VK_TURN = '--vk-turn' in sys.argv[2:]
 ARCHIVE = 'config.zip'
 CALL_LINK = re.compile(r'https://(?:vk\.com|vk\.ru)/call/join/'
                        r'([A-Za-z0-9_-]{4,256})/?(?:\?[^\s#]*)?(?:#[^\s]*)?')
@@ -85,20 +86,21 @@ class Vk:
 def control(command):
     with socket.socket(socket.AF_UNIX) as connection:
         connection.settimeout(70)
-        connection.connect(CONTROL)
+        connection.connect('/run/xvei-vk-turn-vk.sock' if VK_TURN else CONTROL)
         connection.sendall(json.dumps(command).encode() + b'\n')
         with connection.makefile('rb') as reply:
             return json.loads(reply.readline(1_000_000))
 
 
-def make_zip(config, password):
+def make_zip(config, password, *, files=None):
     import pyzipper
 
     data = BytesIO()
     with pyzipper.AESZipFile(data, 'w', compression=pyzipper.ZIP_DEFLATED) as archive:
         archive.setpassword(password.encode('utf-8'))
         archive.setencryption(pyzipper.WZ_AES, nbits=256)
-        archive.writestr('config.json', json.dumps(config, indent=2) + '\n')
+        for name, text in (files or {'config.json': json.dumps(config, indent=2) + '\n'}).items():
+            archive.writestr(name, text)
     return data.getvalue()
 
 
@@ -109,7 +111,13 @@ def incoming(event, group, owner):
     if message.get('from_id') != owner or message.get('peer_id') != owner:
         return None
     value = message.get('text', '').strip()
-    if value not in ('start', 'stop'):
+    mode = ''
+    if VK_TURN:
+        mode, _, value = value.partition(' ')
+        if mode not in ('vless', 'wireguard'):
+            return None
+        value = value.strip()
+    if value not in (('start', 'stop', 'profile') if mode else ('start', 'stop')):
         match = CALL_LINK.fullmatch(value)
         if not match:
             return None
@@ -117,7 +125,7 @@ def incoming(event, group, owner):
     event_id = str(message.get('conversation_message_id') or message.get('id') or event['event_id'])
     digest = hashlib.sha256(f'{group}:{owner}:{event_id}'.encode()).digest()
     random_id = int.from_bytes(digest[:4], 'big') % (2**31 - 1) + 1
-    return event_id, random_id, value
+    return event_id, random_id, f'{mode} {value}' if mode else value
 
 
 def deliver(vk, peer, random_id, archive=None, message=None):
@@ -139,6 +147,10 @@ def handle(vk, settings, random_id, command):
     peer = settings['user_id']
     try:
         result = control(command)
+        if 'files' in result:
+            archive = make_zip(None, settings['zip_password'], files=result['files'])
+            deliver(vk, peer, random_id, archive=archive)
+            return
         if 'config' in result:
             archive = make_zip(result['config'], settings['zip_password'])
             deliver(vk, peer, random_id, archive=archive)

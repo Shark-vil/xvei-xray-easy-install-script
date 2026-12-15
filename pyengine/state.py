@@ -15,6 +15,7 @@ import re
 import util
 import vpn
 import tunnels
+import vkturn
 import xrayconf as xc
 
 STATE_VERSION = 4
@@ -38,10 +39,10 @@ INBOUND_TYPES = (
     "hysteria2",
     "turnable",
     "naive",
-)
+) + vkturn.KINDS
 SERVICES = ("hysteria2", "turnable", "naive")
 DNS_INBOUNDS = ("vless-xdns", "vaydns")
-EXTERNAL_INBOUNDS = SERVICES + DNS_INBOUNDS
+EXTERNAL_INBOUNDS = SERVICES + DNS_INBOUNDS + vkturn.KINDS
 SERVICE_MODES = ("xray", "native")
 PRIVATE_DESTINATIONS = (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
@@ -53,7 +54,7 @@ PRIVATE_DESTINATIONS = (
 # inbounds that live behind the :443 TLS inbound's fallbacks (no port of their own)
 FALLBACK_TYPES = ("vless-ws", "trojan-tcp", "trojan-ws", "vmess-ws")
 # inbounds that need the domain's TLS certificate
-TRUSTED_TLS_TYPES = ("https-proxy", "masque")
+TRUSTED_TLS_TYPES = ("https-proxy", "masque", vkturn.KINDS[0])
 TLS_TYPES = ("vless-tls", "vless-xhttp-tls") + TRUSTED_TLS_TYPES + FALLBACK_TYPES
 
 COUNTRY_TEMPLATES = ("russia", "iran", "china")
@@ -257,6 +258,7 @@ def needs(data: dict, cfg: dict) -> list[str]:
             out.append("cert")
     if service(data, cfg, "vless-xdns"):
         out.append("xdns")
+    out.extend(kind for kind in vkturn.KINDS if service(data, cfg, kind))
     for name in ("warp", "tor"):
         if builtin_on(data, cfg, name):
             out.append(name)

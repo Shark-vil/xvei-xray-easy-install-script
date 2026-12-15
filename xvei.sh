@@ -67,7 +67,7 @@ fi
 
 # --- load modules ------------------------------------------------------
 # shellcheck source=lib/common.sh
-for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk naive warp tor firewall geo xdns vaydns vpn tunnels update apply uninstall menu; do
+for m in common deps adopt xray nginx certs hysteria2 releases turnable turnable-vk vk-turn naive warp tor firewall geo xdns vaydns vpn tunnels update apply uninstall menu; do
     # shellcheck disable=SC1090
     source "$XVEI_ROOT/lib/$m.sh" || { echo "Cannot load lib/$m.sh. Restore the XVEI installation." >&2; exit 1; }
 done
@@ -162,9 +162,14 @@ Setup and management
               trojan-tcp trojan-ws vmess-ws shadowsocks hysteria2 naive socks-local https-proxy masque vaydns
               turnable (UNSTABLE, NOT anonymous: VK sees the server IP;
                         --dest takes the VK call link)
+              vk-turn-vless vk-turn-wireguard (--dest takes the call link)
   xvei remove-inbound <tag>
   xvei inbound-mode <tag> xray|native
   xvei turnable-vk [init|enable|disable|status]  optional VK community bot
+  xvei vk-turn-proxy <profile|start|stop|restart|status> <vless|wireguard>
+  xvei vk-turn-proxy call <vless|wireguard> <call-link>
+  xvei vk-turn-proxy update
+  xvei vk-turn-vk [init|enable|disable|status]  optional community bot
   xvei add-outbound   <warp|tor|LINK ...> [--tag T]
        LINK: vless:// vmess:// trojan:// ss:// socks5:// http:// share link
              (quote it: it contains &)
@@ -270,6 +275,8 @@ case "$cmd" in
     remove-inbound)      _apply_after remove-inbound "$@" ;;
     inbound-mode)        _apply_after inbound-mode "$@" ;;
     turnable-vk)         turnable_vk_command "$@" ;;
+    vk-turn-proxy)       vk_turn_command "$@" ;;
+    vk-turn-vk)          vk_turn_vk_command "$@" ;;
     add-outbound)        _apply_after add-outbound "$@" ;;
     remove-outbound)     _apply_after remove-outbound "$@" ;;
     rule)                _apply_after rule "$@" ;;

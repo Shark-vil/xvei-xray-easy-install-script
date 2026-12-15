@@ -15,6 +15,7 @@ import routing
 import state as st
 import util
 import vaydns
+import vkturn
 import vpn
 import xrayconf as xc
 import xdns
@@ -81,6 +82,8 @@ def masque_config(data: dict, ib: dict) -> dict:
 def inbound_links(data: dict, cfg: dict, tag: str) -> list[tuple[str, str]] | None:
     """[(client name, link)] of an inbound; None if there is no such inbound."""
     ib = xc.find_inbound(cfg, tag)
+    if ib and st.owned_type(data, tag) in vkturn.KINDS:
+        return []
     profile = vpn.load(tag) if tag in vpn.MODES else None
     if profile:
         if tag == "wireguard":
@@ -131,6 +134,10 @@ def print_links(data: dict, cfg: dict, tag: str | None = None) -> None:
             continue
         shown = True
         _inbound_title(t, _detail(data, ib) if ib else detail)
+        kind = st.owned_type(data, t)
+        if kind in vkturn.KINDS:
+            print(f"  xvei vk-turn-proxy profile {kind[len('vk-turn-'):]}")
+            continue
         dns = st.service(data, cfg, vaydns.KIND)
         if dns and dns["tag"] == t:
             print("  xvei vaydns profile")

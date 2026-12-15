@@ -132,14 +132,34 @@ def manage(command):
     return {'ok': True}
 
 
-def serve():
+def vk_turn_manage(binary, command):
+    mode, _, action = command.partition(' ')
+    if mode not in ('vless', 'wireguard'):
+        raise ValueError('unknown mode')
+    if action.startswith('call:') and CALL_ID.fullmatch(action[5:]):
+        args = ['call', mode, 'https://vk.com/call/join/' + action[5:], '--json']
+    elif action == 'profile':
+        args = [action, mode, '--json']
+    elif action in ('start', 'stop'):
+        args = [action, mode]
+    else:
+        raise ValueError('unknown command')
+    output = subprocess.run(['/bin/bash', binary, 'vk-turn-proxy', *args], check=True,
+                            capture_output=True, timeout=60).stdout
+    return {'files': json.loads(output)} if args[-1] == '--json' else {'ok': True}
+
+
+def serve(binary=None):
     try:
         command = json.loads(sys.stdin.buffer.readline(1024))
         if not isinstance(command, str):
             raise ValueError('command must be a string')
-        with os.fdopen(os.open(LOCK, os.O_CREAT | os.O_WRONLY, 0o600), 'wb') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            result = manage(command)
+        if binary:
+            result = vk_turn_manage(binary, command)
+        else:
+            with os.fdopen(os.open(LOCK, os.O_CREAT | os.O_WRONLY, 0o600), 'wb') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                result = manage(command)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError):
         # The request, server config and command output can contain credentials.
         print('Local operation failed', file=sys.stderr)
@@ -150,7 +170,7 @@ def serve():
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == 'merge-call':
         with_saved_call(Path(sys.argv[2]))
-    elif len(sys.argv) == 1:
-        serve()
+    elif len(sys.argv) <= 2:
+        serve(sys.argv[1] if len(sys.argv) == 2 else None)
     else:
         sys.exit(2)

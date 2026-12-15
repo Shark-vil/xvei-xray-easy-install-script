@@ -87,6 +87,7 @@ XVEI может запросить его в терминале. **Тег** — 
 | `hysteria2` | `hy2` | `443/udp` |
 | `naive` | `naive` | `443/tcp` или свободный порт от `8443/tcp` |
 | `turnable` | `turnable` | `56000/udp` |
+| `vk-turn-vless`, `vk-turn-wireguard` | совпадает с типом | свободный UDP-порт начиная с 56000. [Примеры](vk-turn-proxy.md) |
 | `vless-xdns` | `xdns` | `53/udp` |
 | [`vaydns`](inbounds.md#vaydns) | `vaydns` | `53/udp` |
 | [`socks-local`](inbounds.md#authenticated-proxies) | `socks_local` | TCP от `1080`, только loopback |
@@ -97,10 +98,11 @@ XVEI может запросить его в терминале. **Тег** — 
 |---|---|---|
 | `--tag T` | Все | Задаёт уникальный тег. Без флага берётся тег из таблицы выше. |
 | `--domain D`, `--email E` | TLS-подключения и NaïveProxy | Первоначальный домен и e-mail сертификата в одной операции. Для явной смены существующего домена используйте `set-meta`. |
-| `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Выбирает внешний порт. Для XDNS допустим только `53`. Для NaïveProxy нельзя использовать `80`, `8080` и `8081`. |
+| `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, vk-turn-proxy, XDNS | Выбирает внешний порт. Для XDNS допустим только `53`. Для NaïveProxy нельзя использовать `80`, `8080` и `8081`. |
 | `--port N` | `socks-local`, `https-proxy`, `masque` | Задаёт TCP-порт. Без флага XVEI подберёт свободный. |
 | `--dest HOST[:PORT]` | `vless-tcp-reality`, `vless-xhttp-reality` | HTTPS-узел и имя для REALITY. По умолчанию предлагается `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Ссылка на публичный звонок или его идентификатор. Если опущена, XVEI запросит её. |
+| `--dest URL` | `vk-turn-vless`, `vk-turn-wireguard` | Ссылка на звонок. |
 | `--method CIPHER` | `shadowsocks` | Шифр. Без флага появится список с первым вариантом `2022-blake3-aes-128-gcm`. |
 | `--mode xray\|native` | Hysteria 2, NaïveProxy, Turnable | `xray` использует маршрутизацию основного Xray и является значением по умолчанию в CLI. `native` подключается напрямую с VPS. |
 | `--up-mbps N`, `--down-mbps N` | `hysteria2` | Скорость отправки и приёма в Мбит/с в конфиге сервера. По умолчанию `0` для каждого направления. Если оба значения нулевые, секция скорости не создаётся. |

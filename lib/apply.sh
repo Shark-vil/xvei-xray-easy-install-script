@@ -102,6 +102,9 @@ apply_all() {
     if [[ " $needs " == *" naive "* ]]; then
         naive_install || return 1
     fi
+    if [[ " $needs " == *" vk-turn-vless "* || " $needs " == *" vk-turn-wireguard "* ]]; then
+        vk_turn_locked _vk_turn_prepare "$needs" || return 1
+    fi
 
     # 0. an active firewall would silently break certbot (:80) and clients;
     #    offer to open what is missing (additive only, never enables one)
@@ -172,6 +175,10 @@ apply_all() {
     local service_rc=0
     hy2_apply "$hnew" || service_rc=1
     turnable_apply "$tnew" || service_rc=1
+    if [[ " $needs " == *" vk-turn-vless "* || " $needs " == *" vk-turn-wireguard "* ]] ||
+            xvei_owns vk-turn-vless || xvei_owns vk-turn-wireguard; then
+        vk_turn_apply || service_rc=1
+    fi
     if [ -s "$nnew" ]; then naive_apply "$nnew" || service_rc=1
     else naive_down || service_rc=1; fi
     rm -f "$hnew" "$tnew" "$nnew"

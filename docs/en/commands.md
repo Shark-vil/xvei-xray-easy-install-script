@@ -85,6 +85,7 @@ automatically. In **Connections & clients**, select **Xray** or **Proxy and DNS*
 | `hysteria2` | `hy2` | `443/udp` |
 | `naive` | `naive` | `443/tcp` or a free TCP port from `8443` |
 | `turnable` | `turnable` | `56000/udp` |
+| `vk-turn-vless`, `vk-turn-wireguard` | same as type | free UDP port starting at 56000. [Examples](vk-turn-proxy.md) |
 | `vless-xdns` | `xdns` | `53/udp` |
 | [`vaydns`](inbounds.md#vaydns) | `vaydns` | `53/udp` |
 | [`socks-local`](inbounds.md#authenticated-proxies) | `socks_local` | TCP from `1080`, loopback only |
@@ -95,10 +96,11 @@ automatically. In **Connections & clients**, select **Xray** or **Proxy and DNS*
 |---|---|---|
 | `--tag T` | All types | Sets a unique tag. Defaults to the tag in the table above. |
 | `--domain D`, `--email E` | TLS connections and NaïveProxy | Initial domain and certificate email in the same operation. An existing domain is kept; use `set-meta` for an explicit domain change. |
-| `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, XDNS | Selects the public port. XDNS accepts only `53`. NaïveProxy cannot use `80`, `8080` or `8081`. |
+| `--port N` | REALITY, Shadowsocks, Hysteria 2, NaïveProxy, Turnable, vk-turn-proxy, XDNS | Selects the public port. XDNS accepts only `53`. NaïveProxy cannot use `80`, `8080` or `8081`. |
 | `--port N` | `socks-local`, `https-proxy`, `masque` | Selects the TCP port. If omitted, XVEI picks a free port. |
 | `--dest HOST[:PORT]` | `vless-tcp-reality`, `vless-xhttp-reality` | HTTPS host and name for REALITY. Suggests `www.microsoft.com:443`. |
 | `--dest URL` | `turnable` | Public call link or its ID. XVEI prompts if omitted. |
+| `--dest URL` | `vk-turn-vless`, `vk-turn-wireguard` | Call link. |
 | `--method CIPHER` | `shadowsocks` | Cipher. If omitted, the chooser starts at `2022-blake3-aes-128-gcm`. |
 | `--mode xray\|native` | Hysteria 2, NaïveProxy, Turnable | `xray` uses the main Xray routing rules and is the CLI default. `native` connects directly from the VPS. |
 | `--up-mbps N`, `--down-mbps N` | `hysteria2` | Server upload and download bandwidth in Mbps. Both default to `0`; XVEI omits the bandwidth section when both values are zero. |

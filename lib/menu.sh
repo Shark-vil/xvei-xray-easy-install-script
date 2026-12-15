@@ -66,6 +66,8 @@ menu_status() {
         _svc_line xray xray.service
         _svc_line hysteria2 "$HY2_SERVICE.service"
         _svc_line turnable "$TURNABLE_SERVICE.service"
+        if xvei_owns vk-turn-vless; then _svc_line "vk-turn VLESS" vk-turn-vless.service; fi
+        if xvei_owns vk-turn-wireguard; then _svc_line "vk-turn WireGuard" vk-turn-wireguard.service; fi
         _svc_line NaiveProxy "$NAIVE_SERVICE.service"
         _svc_line nginx nginx.service
         if systemctl cat tor@default.service >/dev/null 2>&1; then _svc_line tor tor@default.service

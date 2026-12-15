@@ -22,6 +22,7 @@ import sites
 import state as st
 import util
 import vaydns
+import vkturn
 import vpn
 import xrayconf as xc
 import xdns
@@ -33,7 +34,7 @@ HY2_MARKER = "/var/lib/xvei/managed/hysteria2"
 
 def _used_ports(data: dict, cfg: dict) -> set[int]:
     ports = xc.used_ports(cfg)
-    for name in st.SERVICES:
+    for name in st.SERVICES + vkturn.KINDS:
         rec = st.service(data, cfg, name)
         if rec:
             ports |= {rec[k] for k in ("port", "socks_port", "local_port", "native_port")
@@ -187,6 +188,10 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             local_port += 1
         ib.update(port=port, call_id=call_id, local_port=local_port,
                   turnable_uuid=util.new_uuid(), peers=5)
+    elif itype in vkturn.KINDS:
+        occupied = set(st.public_ports(data, cfg, public_only=False))
+        vkturn.configure(ib, occupied, opts.get("port"), opts.get("dest")
+                         or util.prompt("VK call link (https://vk.com/call/join/...)"))
     elif itype in st.DNS_INBOUNDS:
         if opts.get("port") not in (None, xdns.PORT):
             util.die("DNS delegation requires UDP port 53")
@@ -243,7 +248,7 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
         ib.update(port=port, socks_port=socks_port, password=util.token(24))
     else:
         util.die(f"unknown inbound type {itype!r}")
-    if ib.get("port"):
+    if ib.get("port") and itype not in vkturn.KINDS:
         protocols = {"udp"} if itype in ("hysteria2", "turnable") else {"tcp"}
         if itype == "shadowsocks":
             protocols.add("udp")
@@ -252,6 +257,9 @@ def _new_record(data: dict, cfg: dict, itype: str, opts: dict) -> dict:
             port = f"{ib['port']}/{protocol}"
             if port in reserved:
                 util.die(f"{port} is assigned to {reserved[port]}; move it with xvei vpn port or choose another inbound port")
+        if "udp" in protocols and any(ib["port"] == (st.service(data, cfg, k) or {}).get("port")
+                                      for k in vkturn.KINDS):
+            util.die(f"port {ib['port']}/udp is already used by vk-turn-proxy; choose another port")
     return ib
 
 
@@ -302,6 +310,8 @@ def add_inbound(data: dict, cfg: dict, itype: str, **opts) -> bool:
         data["naive"] = {k: ib[k] for k in ("tag", "port", "socks_port", "password")}
     elif itype in st.DNS_INBOUNDS:
         data[itype] = {**ib, "mode": "native"}
+    elif itype in vkturn.KINDS:
+        data[itype] = ib
     if itype in st.SERVICES:
         data[itype]["mode"] = mode
         if itype == "turnable" and mode == "native":
@@ -398,7 +408,7 @@ def remove_inbound(data: dict, cfg: dict, tag: str) -> bool:
                     fbs.remove(f)
     cfg["inbounds"] = [x for x in xc.inbounds(cfg) if x is not ib]
     data["owned"]["inbounds"].pop(tag, None)
-    for name in st.SERVICES:
+    for name in st.SERVICES + vkturn.KINDS:
         if (data.get(name) or {}).get("tag") == tag:
             data[name] = None
     util.ok(f"removed inbound {tag}")
@@ -424,7 +434,7 @@ def sync_cert(data: dict, cfg: dict) -> bool:
 
 def inbound_clients(data: dict, cfg: dict, tag: str) -> list:
     ib = xc.find_inbound(cfg, tag)
-    if not ib or ib.get("protocol") not in ("vless", "vmess", "trojan") or st.owned_type(data, tag) == "turnable":
+    if not ib or ib.get("protocol") not in ("vless", "vmess", "trojan") or st.owned_type(data, tag) in ("turnable", *vkturn.KINDS):
         util.die("client management requires a VLESS, VMess or Trojan inbound")
     settings = ib.setdefault("settings", {})
     return settings.setdefault("users" if "users" in settings else "clients", [])
@@ -733,6 +743,8 @@ _INBOUND_CHOICES = [
     ("hysteria2", "Hysteria2"),
     ("naive", "NaiveProxy (HTTPS, requires a domain)"),
     ("turnable", "Turnable via VK calls (UNSTABLE, NOT anonymous: VK sees the server IP)"),
+    (vkturn.KINDS[0], "vk-turn-proxy (VLESS)"),
+    (vkturn.KINDS[1], "vk-turn-proxy (WireGuard)"),
 ]
 
 

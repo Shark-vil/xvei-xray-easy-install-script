@@ -6,6 +6,8 @@ config.json is what counts - nothing here is consulted again.
 """
 from __future__ import annotations
 
+import vkturn
+
 WS_SOCKET = "@vless-ws"
 XHTTP_SOCKET = "@vless-xhttp"
 TROJAN_TCP_SOCKET = "@trojan-tcp"
@@ -203,6 +205,12 @@ def _turnable_local(ib: dict, data: dict) -> dict:
     }
 
 
+def _vk_turn_vless(ib: dict, data: dict) -> dict:
+    obj = _turnable_local(ib, data)
+    obj["streamSettings"] = _vless_tls(ib, data)["streamSettings"]
+    return obj
+
+
 def _shadowsocks(ib: dict, data: dict) -> dict:
     return {
         "listen": "0.0.0.0",
@@ -267,6 +275,8 @@ _BUILDERS = {
     "hysteria2": _local_socks,
     "naive": _local_socks,
     "turnable": _turnable_local,
+    vkturn.KINDS[0]: _vk_turn_vless,
+    vkturn.KINDS[1]: vkturn.wireguard_inbound,
 }
 
 
@@ -306,4 +316,6 @@ def default_tag(itype: str) -> str:
         "hysteria2": "hy2",
         "naive": "naive",
         "turnable": "turnable",
+        vkturn.KINDS[0]: vkturn.KINDS[0],
+        vkturn.KINDS[1]: vkturn.KINDS[1],
     }[itype]

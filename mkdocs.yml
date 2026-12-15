@@ -92,6 +92,7 @@ nav:
   - Configuration:
       - Connection types: inbounds.md
       - Turnable: turnable.md
+      - vk-turn-proxy: vk-turn-proxy.md
       - Outbounds and routing: routing.md
       - Website: site.md
   - CLI reference: commands.md
